@@ -25,6 +25,8 @@ AppPublisher={#MyAppPublisher}
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
+; Use "Zaad Console" rather than the old "ZaadPOS Doctor" Start Menu folder.
+UsePreviousGroup=no
 OutputDir=output
 OutputBaseFilename=ZaadConsole_Setup_{#MyAppVersion}
 SetupIconFile=..\windows\runner\resources\app_icon.ico
@@ -42,6 +44,12 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+; Leftovers from ZaadPOS Doctor installs (renamed to Zaad Console).
+Type: files; Name: "{app}\project_doctor.exe"
+Type: filesandordirs; Name: "{autoprograms}\ZaadPOS Doctor"
+Type: files; Name: "{autodesktop}\ZaadPOS Doctor.lnk"
 
 [Files]
 Source: "{#BuildDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
