@@ -7,6 +7,9 @@
 #include <memory>
 #include <string>
 
+// Unique to Zaad Console so a second instance can find the running window.
+inline constexpr wchar_t kWindowClassName[] = L"ZAAD_CONSOLE_WINDOW";
+
 // A class abstraction for a high DPI-aware Win32 Window. Intended to be
 // inherited from by classes that wish to specialize with custom
 // rendering and input handling

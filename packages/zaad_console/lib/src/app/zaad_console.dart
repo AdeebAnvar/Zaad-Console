@@ -36,8 +36,10 @@ class ZaadConsole extends StatefulWidget {
 }
 
 class _ZaadConsoleState extends State<ZaadConsole> {
-  late final ConsoleSessionCubit _session =
-      ConsoleSessionCubit(logsDir: widget.config.logsDir)..open(widget.config.dbPath);
+  late final ConsoleSessionCubit _session = ConsoleSessionCubit(
+    logsDir: widget.config.logsDir,
+    backupsDir: widget.config.backupsDir,
+  )..open(widget.config.dbPath);
   late final ConsoleNavCubit _nav = ConsoleNavCubit(widget.initialSection);
 
   @override

@@ -28,50 +28,34 @@ class ZaadFolderPaths {
 }
 
 abstract final class FolderResolver {
-  /// If [path] is a file ending in `.sqlite`, use it directly.
+  /// If [path] is a database file, use it directly (whether it is really
+  /// SQLite is checked when it is opened).
   /// If [path] is a directory, look for `local/pos.sqlite` (ZaadPOS layout).
   /// [logsDir] is scanned for `*.log` files in addition to the ZaadPOS layout.
-  static ZaadFolderPaths? resolve(String path, {String? logsDir}) {
+  /// [backupsDir] replaces the default `<root>/backup` folder.
+  static ZaadFolderPaths? resolve(String path, {String? logsDir, String? backupsDir}) {
     final normalized = p.normalize(path);
     final entity = FileSystemEntity.typeSync(normalized);
 
+    ZaadFolderPaths layout(String root, String dbPath) => ZaadFolderPaths(
+          root: root,
+          dbPath: dbPath,
+          localPath: p.dirname(dbPath),
+          backupPath: _existingDir(backupsDir ?? p.join(root, 'backup')),
+          mediaPath: _existingDir(p.join(root, 'media')),
+          logFiles: _discoverLogFiles(root, logsDir: logsDir),
+        );
+
     if (entity == FileSystemEntityType.file) {
-      if (!normalized.toLowerCase().endsWith('.sqlite')) return null;
-      final root = p.dirname(p.dirname(normalized));
-      return ZaadFolderPaths(
-        root: root,
-        dbPath: normalized,
-        localPath: p.dirname(normalized),
-        backupPath: _existingDir(p.join(root, 'backup')),
-        mediaPath: _existingDir(p.join(root, 'media')),
-        logFiles: _discoverLogFiles(root, logsDir: logsDir),
-      );
+      return layout(p.dirname(p.dirname(normalized)), normalized);
     }
 
     if (entity == FileSystemEntityType.directory) {
       final localDb = p.join(normalized, 'local', 'pos.sqlite');
-      if (File(localDb).existsSync()) {
-        return ZaadFolderPaths(
-          root: normalized,
-          dbPath: localDb,
-          localPath: p.join(normalized, 'local'),
-          backupPath: _existingDir(p.join(normalized, 'backup')),
-          mediaPath: _existingDir(p.join(normalized, 'media')),
-          logFiles: _discoverLogFiles(normalized, logsDir: logsDir),
-        );
-      }
+      if (File(localDb).existsSync()) return layout(normalized, localDb);
 
       final directDb = p.join(normalized, 'pos.sqlite');
-      if (File(directDb).existsSync()) {
-        return ZaadFolderPaths(
-          root: normalized,
-          dbPath: directDb,
-          localPath: normalized,
-          backupPath: _existingDir(p.join(normalized, 'backup')),
-          mediaPath: _existingDir(p.join(normalized, 'media')),
-          logFiles: _discoverLogFiles(normalized, logsDir: logsDir),
-        );
-      }
+      if (File(directDb).existsSync()) return layout(normalized, directDb);
     }
 
     return null;

@@ -17,11 +17,13 @@ class ConsoleSessionState {
 
 /// Owns the primary read-only database for one console instance.
 class ConsoleSessionCubit extends Cubit<ConsoleSessionState> {
-  ConsoleSessionCubit({String? logsDir})
+  ConsoleSessionCubit({String? logsDir, String? backupsDir})
       : _logsDir = logsDir,
+        _backupsDir = backupsDir,
         super(const ConsoleSessionState());
 
   final String? _logsDir;
+  final String? _backupsDir;
 
   Future<void> open(String path) async {
     await initializePlatformBindings();
@@ -30,7 +32,7 @@ class ConsoleSessionCubit extends Cubit<ConsoleSessionState> {
     state.db?.close();
     emit(const ConsoleSessionState(opening: true));
 
-    final resolved = FolderResolver.resolve(path, logsDir: _logsDir);
+    final resolved = FolderResolver.resolve(path, logsDir: _logsDir, backupsDir: _backupsDir);
     if (resolved == null) {
       emit(ConsoleSessionState(
         error: 'Could not find pos.sqlite at:\n$path\n\n'
@@ -39,7 +41,11 @@ class ConsoleSessionCubit extends Cubit<ConsoleSessionState> {
       return;
     }
 
-    final result = PosDb.open(dbPath: resolved.dbPath, zaadFolderPath: resolved.root);
+    final result = PosDb.open(
+      dbPath: resolved.dbPath,
+      zaadFolderPath: resolved.root,
+      backupFolderPath: resolved.backupPath,
+    );
     if (!result.ok) {
       emit(ConsoleSessionState(error: result.error));
       return;

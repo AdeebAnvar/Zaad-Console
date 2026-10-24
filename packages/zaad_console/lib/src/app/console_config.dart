@@ -26,6 +26,8 @@ class ConsoleConfig {
     required this.dbPath,
     required this.deviceId,
     this.logsDir,
+    this.backupsDir,
+    this.tenantId,
     this.allowEditMode = false,
     this.protectedTables = const {},
     this.unlockVerifier,
@@ -38,7 +40,13 @@ class ConsoleConfig {
   /// Extra folder scanned for `*.log` files, in addition to the ZaadPOS layout.
   final String? logsDir;
 
+  /// The POS's own backup folder. Read only: the console never writes,
+  /// rotates or deletes POS backups. Defaults to `<ZaadPOS root>/backup`.
+  final String? backupsDir;
+
   final String deviceId;
+
+  final String? tenantId;
 
   /// When false, edit-mode unlock UI is not shown at all.
   final bool allowEditMode;

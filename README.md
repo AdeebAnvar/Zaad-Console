@@ -47,6 +47,27 @@ flutter run -d windows      # also: android, ios, macos, linux (web is not suppo
 The standalone app doesn't need `ENABLE_CONSOLE`; that flag gates only the
 embedded POS entry points (see the package README).
 
+## Launching from the POS (Windows / macOS)
+
+```sh
+zaad_console --db <pos.sqlite> --device-id <id> [--logs <dir>] [--backups <dir>] [--tenant <id>] [--mode readonly]
+```
+
+`--flag=value` works too. On macOS the same request can be sent as a link:
+`zaadconsole://open?db=<path>&device-id=<id>&logs=<dir>&backups=<dir>&tenant=<id>`.
+Build either form with `ConsoleLaunchRequest(...).toArguments()` / `.toUri()`.
+
+- Valid arguments open the database straight away. Missing or invalid ones
+  show the picker, with the reason.
+- `--db` must be an absolute path to a readable SQLite file. Unusable `--logs`
+  / `--backups` folders are ignored with a warning.
+- Device and tenant ids may only use letters, digits, `.`, `_`, `:` and `-`.
+- `--mode edit` is always refused: edit mode is reachable only through the
+  in-console unlock flow.
+- Single instance: launching again while the console is running hands the new
+  arguments to the running window (Windows: named mutex + `WM_COPYDATA`;
+  macOS: LaunchServices) and brings it to the front.
+
 ## Development
 
 ```sh
@@ -65,13 +86,14 @@ flutter build windows --release
 ```
 
 Then compile `installer/zaadpos_doctor.iss` with Inno Setup 6. Output goes to
-`installer/output/` (ignored by git).
+`installer/output/` (ignored by git). The executable is `zaad_console.exe`.
 
 ## Layout
 
 ```
 lib/
-  main.dart                  standalone entry: builds ConsoleConfig from the file picker
+  main.dart                  standalone entry: launch arguments or file picker -> ConsoleConfig
+  launch_channel.dart        launches forwarded by the native runner (second instance, URL)
   picked_file_resolver.dart  file_picker / path_provider adapter (standalone only)
 packages/zaad_console/       the console package (embedded + standalone UI)
 installer/                   Inno Setup script

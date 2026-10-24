@@ -2,11 +2,17 @@
 #define RUNNER_FLUTTER_WINDOW_H_
 
 #include <flutter/dart_project.h>
+#include <flutter/encodable_value.h>
 #include <flutter/flutter_view_controller.h>
+#include <flutter/method_channel.h>
 
 #include <memory>
+#include <vector>
 
 #include "win32_window.h"
+
+// WM_COPYDATA tag for a command line forwarded by a second instance.
+inline constexpr ULONG_PTR kLaunchCopyDataId = 0x5A414144;  // "ZAAD"
 
 // A window that does nothing but host a Flutter view.
 class FlutterWindow : public Win32Window {
@@ -23,11 +29,19 @@ class FlutterWindow : public Win32Window {
                          LPARAM const lparam) noexcept override;
 
  private:
+  // Sends forwarded arguments to Dart, or queues them until Dart is ready.
+  void DeliverLaunch(flutter::EncodableList args);
+
   // The project to run.
   flutter::DartProject project_;
 
   // The Flutter instance hosted by this window.
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
+
+  std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>>
+      launch_channel_;
+  bool dart_ready_ = false;
+  std::vector<flutter::EncodableList> pending_launches_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

@@ -11,11 +11,14 @@ import 'zaad_tables.dart';
 /// Opens [pos.sqlite] read-only. WAL sidecars are read for a consistent snapshot;
 /// no checkpoint or write pragmas are applied to the source files.
 class PosDb {
-  PosDb._(this._db, this.filePath, this.zaadFolderPath);
+  PosDb._(this._db, this.filePath, this.zaadFolderPath, this.backupFolderPath);
 
   final Database _db;
   final String filePath;
   final String? zaadFolderPath;
+
+  /// The POS's backup folder, scanned read-only.
+  final String? backupFolderPath;
 
   bool _closed = false;
   final Map<String, Set<String>> _columnCache = {};
@@ -23,6 +26,7 @@ class PosDb {
   static PosDbOpenResult open({
     required String dbPath,
     String? zaadFolderPath,
+    String? backupFolderPath,
   }) {
     final normalized = p.normalize(dbPath);
     final file = File(normalized);
@@ -52,7 +56,7 @@ class PosDb {
       }
 
       return PosDbOpenResult.success(
-        PosDb._(db, normalized, zaadFolderPath),
+        PosDb._(db, normalized, zaadFolderPath, backupFolderPath),
       );
     } catch (e) {
       db.dispose();

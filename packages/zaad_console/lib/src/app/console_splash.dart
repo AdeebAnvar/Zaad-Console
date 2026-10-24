@@ -14,9 +14,13 @@ class ConsoleSplash extends StatefulWidget {
     required this.onRescan,
     required this.onPickFile,
     required this.onPickFolder,
+    this.notice,
   });
 
   final List<DetectedPosDb> detected;
+
+  /// Shown above the actions, e.g. why launch arguments were rejected.
+  final String? notice;
   final ValueChanged<String> onOpenPath;
   final VoidCallback onRescan;
   final VoidCallback onPickFile;
@@ -77,6 +81,10 @@ class _ConsoleSplashState extends State<ConsoleSplash>
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (widget.notice != null) ...[
+                      _Notice(message: widget.notice!),
+                      const SizedBox(height: 16),
+                    ],
                     DetectedDatabasesList(
                       databases: widget.detected,
                       onOpen: widget.onOpenPath,
@@ -109,6 +117,28 @@ class _ConsoleSplashState extends State<ConsoleSplash>
                 height: 28,
                 child: CircularProgressIndicator(strokeWidth: 2.5),
               ),
+      ),
+    );
+  }
+}
+
+class _Notice extends StatelessWidget {
+  const _Notice({required this.message});
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.errorContainer.withValues(alpha: 0.35),
+      borderRadius: BorderRadius.circular(14),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: SelectableText(
+          message,
+          style: TextStyle(color: scheme.onErrorContainer, height: 1.45),
+        ),
       ),
     );
   }

@@ -58,7 +58,11 @@ class CompareCubit extends Cubit<CompareState> {
       _closeOwnedA();
       emit(CompareState(dbA: _primary, dbB: state.dbB, aUsesPrimary: true));
     } else {
-      final result = PosDb.open(dbPath: dbPath, zaadFolderPath: resolved.root);
+      final result = PosDb.open(
+        dbPath: dbPath,
+        zaadFolderPath: resolved.root,
+        backupFolderPath: resolved.backupPath,
+      );
       if (!result.ok) {
         emit(_copy(error: result.error));
         return;

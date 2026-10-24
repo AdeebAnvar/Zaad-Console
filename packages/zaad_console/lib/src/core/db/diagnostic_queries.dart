@@ -124,8 +124,8 @@ abstract final class DiagnosticQueries {
     final lastSync = _lastSyncLabel(db);
 
     BackupFolderInfo? backup;
-    if (db.zaadFolderPath != null) {
-      backup = _scanBackupFolder(p.join(db.zaadFolderPath!, 'backup'));
+    if (db.backupFolderPath != null) {
+      backup = _scanBackupFolder(db.backupFolderPath!);
     }
 
     return HealthSummary(

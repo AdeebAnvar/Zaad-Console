@@ -22,6 +22,7 @@ final router = GoRouter(
       config: ConsoleConfig(
         dbPath: appDatabasePath,          // the POS's own pos.sqlite
         logsDir: appLogsDir,              // optional
+        backupsDir: appBackupsDir,        // optional, read-only
         deviceId: deviceInfo.id,
         protectedTables: {'sync_outbox', 'sync_inbox'},
       ),
@@ -36,6 +37,22 @@ ConsoleLauncherButton(allowed: currentUser.isManager)
 `ConsoleLauncherButton` pushes `/console`; you can also call
 `context.push('/console')` or `context.push('/console?section=orders')`.
 The console's close button pops back to the POS.
+
+### Desktop: launch the standalone console instead
+
+On Windows and macOS the POS starts the separate console app rather than
+embedding it. Build the arguments with the same parser the console uses:
+
+```dart
+final request = ConsoleLaunchRequest(
+  dbPath: appDatabasePath,
+  deviceId: deviceInfo.id,
+  logsDir: appLogsDir,
+  backupsDir: appBackupsDir,
+);
+await Process.start(consoleExePath, request.toArguments()); // Windows
+// macOS: launchUrl(request.toUri())  ->  zaadconsole://open?...
+```
 
 ### Build flag
 
@@ -81,6 +98,7 @@ lib/
   zaad_console.dart        public API
   src/app/                 ZaadConsole scope, shell, routes, launcher, standalone ConsoleApp
   src/core/db/             PosDb (read-only), queries, folder resolver
+  src/core/launch/         ConsoleLaunchRequest (args / URL parsing), validator
   src/core/sql/            SqlRunner
   src/core/security/       ConsoleUnlockVerifier
   src/core/theme/          theme

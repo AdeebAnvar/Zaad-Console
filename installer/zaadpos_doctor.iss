@@ -1,15 +1,19 @@
-; ZaadPOS Doctor — Windows installer (Inno Setup 6+)
+; Zaad Console (formerly ZaadPOS Doctor) — Windows installer (Inno Setup 6+)
 ;
 ; Prerequisites:
 ;   1. flutter build windows --release
 ;   2. Open this script in Inno Setup Compiler and Build
-;   
-; Output: installer\output\ZaadPOS_Doctor_Setup_1.0.0.exe
+;
+; Output: installer\output\ZaadConsole_Setup_1.0.0.exe
+;
+; AppId is unchanged so this upgrades existing ZaadPOS Doctor installs.
+; The POS starts the console as:
+;   "{app}\zaad_console.exe" --db <pos.sqlite> --device-id <id> [--logs <dir>] [--backups <dir>]
 
-#define MyAppName "ZaadPOS Doctor"
+#define MyAppName "Zaad Console"
 #define MyAppVersion "1.0.0"
 #define MyAppPublisher "ZaadPOS"
-#define MyAppExeName "project_doctor.exe"
+#define MyAppExeName "zaad_console.exe"
 #define BuildDir "..\build\windows\x64\runner\Release"
 
 [Setup]
@@ -22,7 +26,7 @@ DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=output
-OutputBaseFilename=ZaadPOS_Doctor_Setup_{#MyAppVersion}
+OutputBaseFilename=ZaadConsole_Setup_{#MyAppVersion}
 SetupIconFile=..\windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 Compression=lzma2/max
