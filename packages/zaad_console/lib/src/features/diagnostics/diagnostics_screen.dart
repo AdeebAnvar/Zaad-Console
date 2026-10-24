@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../app/console_session_cubit.dart';
 import '../../core/db/diagnostic_queries.dart';
+import '../../core/theme/zaad_tokens.dart';
 import '../../shared/widgets/animated_landing.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/page_header.dart';
@@ -79,7 +80,7 @@ class _CheckTile extends StatelessWidget {
           tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           leading: Icon(
             ok ? Icons.check_circle_rounded : Icons.error_rounded,
-            color: ok ? const Color(0xFF059669) : scheme.error,
+            color: ok ? ZaadTokens.emerald : scheme.error,
           ),
           title: Text(check.title, style: const TextStyle(fontWeight: FontWeight.w500)),
           subtitle: Padding(

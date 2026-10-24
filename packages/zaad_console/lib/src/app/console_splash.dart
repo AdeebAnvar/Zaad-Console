@@ -1,11 +1,24 @@
 import 'package:flutter/material.dart';
 
+import '../core/db/pos_db_locator.dart';
 import '../shared/widgets/animated_landing.dart';
+import '../shared/widgets/detected_databases.dart';
 
-/// Standalone landing: animated logo, then the open-database actions.
+/// Standalone landing: animated logo, databases found on this device, and
+/// manual pick actions.
 class ConsoleSplash extends StatefulWidget {
-  const ConsoleSplash({super.key, required this.onPickFile, required this.onPickFolder});
+  const ConsoleSplash({
+    super.key,
+    required this.detected,
+    required this.onOpenPath,
+    required this.onRescan,
+    required this.onPickFile,
+    required this.onPickFolder,
+  });
 
+  final List<DetectedPosDb> detected;
+  final ValueChanged<String> onOpenPath;
+  final VoidCallback onRescan;
   final VoidCallback onPickFile;
   final VoidCallback onPickFolder;
 
@@ -13,7 +26,8 @@ class ConsoleSplash extends StatefulWidget {
   State<ConsoleSplash> createState() => _ConsoleSplashState();
 }
 
-class _ConsoleSplashState extends State<ConsoleSplash> with TickerProviderStateMixin {
+class _ConsoleSplashState extends State<ConsoleSplash>
+    with TickerProviderStateMixin {
   bool _showActions = false;
   late final AnimationController _logoController;
   late final Animation<double> _logoScale;
@@ -56,23 +70,38 @@ class _ConsoleSplashState extends State<ConsoleSplash> with TickerProviderStateM
       actions: AnimatedSwitcher(
         duration: const Duration(milliseconds: 400),
         child: _showActions
-            ? Wrap(
+            ? ConstrainedBox(
                 key: const ValueKey('actions'),
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.center,
-                children: [
-                  FilledButton.icon(
-                    onPressed: widget.onPickFile,
-                    icon: const Icon(Icons.storage_rounded),
-                    label: const Text('Open pos.sqlite'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: widget.onPickFolder,
-                    icon: const Icon(Icons.folder_open_rounded),
-                    label: const Text('Open ZaadPOS folder'),
-                  ),
-                ],
+                constraints: const BoxConstraints(maxWidth: 680),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    DetectedDatabasesList(
+                      databases: widget.detected,
+                      onOpen: widget.onOpenPath,
+                      onRescan: widget.onRescan,
+                    ),
+                    const SizedBox(height: 20),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 12,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: widget.onPickFile,
+                          icon: const Icon(Icons.storage_rounded),
+                          label: const Text('Pick pos.sqlite…'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: widget.onPickFolder,
+                          icon: const Icon(Icons.folder_open_rounded),
+                          label: const Text('Pick ZaadPOS folder…'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               )
             : const SizedBox(
                 key: ValueKey('progress'),
@@ -116,55 +145,58 @@ class _LandingSplash extends StatelessWidget {
           ),
         ),
         child: Center(
-          child: AnimatedLanding(
-            delay: Duration.zero,
-            duration: const Duration(milliseconds: 700),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                FadeTransition(
-                  opacity: logoOpacity,
-                  child: ScaleTransition(
-                    scale: logoScale,
-                    child: Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: scheme.primary.withValues(alpha: 0.1),
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: scheme.primary.withValues(alpha: 0.15),
-                            blurRadius: 40,
-                            spreadRadius: 4,
-                          ),
-                        ],
-                      ),
-                      child: Icon(
-                        Icons.medical_services_rounded,
-                        size: 56,
-                        color: scheme.primary,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: AnimatedLanding(
+              delay: Duration.zero,
+              duration: const Duration(milliseconds: 700),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  FadeTransition(
+                    opacity: logoOpacity,
+                    child: ScaleTransition(
+                      scale: logoScale,
+                      child: Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          color: scheme.primary.withValues(alpha: 0.1),
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: scheme.primary.withValues(alpha: 0.15),
+                              blurRadius: 40,
+                              spreadRadius: 4,
+                            ),
+                          ],
+                        ),
+                        child: Icon(
+                          Icons.medical_services_rounded,
+                          size: 56,
+                          color: scheme.primary,
+                        ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 28),
-                Text(
-                  'Zaad Console',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'Read-only diagnostics for pos.sqlite',
-                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                ),
-                const SizedBox(height: 40),
-                actions,
-              ],
+                  const SizedBox(height: 28),
+                  Text(
+                    'Zaad Console',
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Read-only diagnostics for pos.sqlite',
+                    style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 40),
+                  actions,
+                ],
+              ),
             ),
           ),
         ),

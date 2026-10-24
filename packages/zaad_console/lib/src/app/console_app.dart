@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/db/pos_db_locator.dart';
 import '../core/platform_support.dart';
 import '../core/theme/app_theme.dart';
 import 'console_config.dart';
@@ -23,11 +24,16 @@ class ConsoleApp extends StatefulWidget {
 
 class _ConsoleAppState extends State<ConsoleApp> {
   ConsoleConfig? _config;
+  List<DetectedPosDb> _detected = PosDbLocator.findAll();
+
+  void _open(String path) => setState(() => _config = widget.configFor(path));
 
   Future<void> _pick(Future<String?> Function() picker) async {
     final path = await picker();
-    if (path != null && mounted) setState(() => _config = widget.configFor(path));
+    if (path != null && mounted) _open(path);
   }
+
+  void _rescan() => setState(() => _detected = PosDbLocator.findAll());
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +46,9 @@ class _ConsoleAppState extends State<ConsoleApp> {
           ? const UnsupportedPlatformScreen()
           : config == null
               ? ConsoleSplash(
+                  detected: _detected,
+                  onOpenPath: _open,
+                  onRescan: _rescan,
                   onPickFile: () => _pick(() => widget.filePicker.pickDatabase()),
                   onPickFolder: () => _pick(() => widget.filePicker.pickFolder()),
                 )
@@ -47,7 +56,10 @@ class _ConsoleAppState extends State<ConsoleApp> {
                   key: ObjectKey(config),
                   config: config,
                   initialSection: ConsoleSection.health,
-                  onExit: () => setState(() => _config = null),
+                  onExit: () => setState(() {
+                    _config = null;
+                    _detected = PosDbLocator.findAll();
+                  }),
                 ),
     );
   }

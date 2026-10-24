@@ -3,14 +3,24 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../app/console_config.dart';
 import '../../app/console_session_cubit.dart';
+import '../../core/db/pos_db_locator.dart';
 import '../../core/platform_support.dart';
 import '../../shared/widgets/animated_landing.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/detected_databases.dart';
 import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/responsive.dart';
 
-class OpenScreen extends StatelessWidget {
+class OpenScreen extends StatefulWidget {
   const OpenScreen({super.key});
+
+  @override
+  State<OpenScreen> createState() => _OpenScreenState();
+}
+
+class _OpenScreenState extends State<OpenScreen> {
+  late List<DetectedPosDb> _detected =
+      context.read<ConsoleConfig>().canPickFiles ? PosDbLocator.findAll() : const [];
 
   Future<void> _pick(BuildContext context, Future<String?> Function(ConsoleFilePicker) pick) async {
     final picker = context.read<ConsoleConfig>().filePicker;
@@ -51,6 +61,19 @@ class OpenScreen extends StatelessWidget {
                   'On mobile: copy pos.sqlite (or the ZaadPOS folder) to Downloads or Files, '
                   'then pick it here. Close ZaadPOS on the terminal before opening.',
                   style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13, height: 1.45),
+                ),
+              ),
+            ),
+          if (config.canPickFiles)
+            AnimatedLanding(
+              delay: const Duration(milliseconds: 100),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: DetectedDatabasesList(
+                  databases: _detected,
+                  openPath: db?.filePath,
+                  onOpen: (path) => context.read<ConsoleSessionCubit>().open(path),
+                  onRescan: () => setState(() => _detected = PosDbLocator.findAll()),
                 ),
               ),
             ),

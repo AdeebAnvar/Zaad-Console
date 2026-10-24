@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../core/theme/zaad_tokens.dart';
 import 'responsive.dart';
 
 class StatusBadge extends StatelessWidget {
@@ -10,8 +11,8 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = ok ? const Color(0xFF059669) : const Color(0xFFDC2626);
-    final bg = ok ? const Color(0xFFD1FAE5) : const Color(0xFFFEE2E2);
+    final color = ok ? ZaadTokens.emerald : ZaadTokens.coral;
+    final bg = ok ? ZaadTokens.emeraldBg : ZaadTokens.coralBg;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
