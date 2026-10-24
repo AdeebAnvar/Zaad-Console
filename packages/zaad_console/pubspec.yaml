@@ -1,0 +1,26 @@
+name: zaad_console
+description: Embeddable read-only diagnostic console for ZaadPOS databases, with a secured edit mode.
+publish_to: 'none'
+version: 0.1.0
+
+environment:
+  sdk: ^3.11.3
+  flutter: '>=3.41.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Wide ranges so the host POS can keep its own pinned versions.
+  flutter_bloc: '>=8.1.0 <10.0.0'
+  go_router: '>=14.0.0 <18.0.0'
+  path: ^1.9.1
+  sqlite3: ^2.7.5
+  sqlite3_flutter_libs: ^0.5.32
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

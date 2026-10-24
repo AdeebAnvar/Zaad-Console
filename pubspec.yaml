@@ -1,5 +1,5 @@
 name: project_doctor
-description: Read-only ZaadPOS diagnostic dashboard for support and recovery.
+description: Standalone runner for Zaad Console (read-only ZaadPOS diagnostics).
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -10,12 +10,11 @@ dependencies:
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
-  sqlite3: ^2.7.5
-  sqlite3_flutter_libs: ^0.5.32
   file_picker: ^10.1.9
   path: ^1.9.1
   path_provider: ^2.1.5
-  provider: ^6.1.5
+  zaad_console:
+    path: packages/zaad_console
 
 dev_dependencies:
   flutter_test:

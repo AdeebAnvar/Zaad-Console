@@ -1,34 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'package:zaad_console/zaad_console.dart';
 
-import 'screens/app_root.dart';
-import 'screens/unsupported_platform_screen.dart';
-import 'state/doctor_state.dart';
-import 'theme/app_theme.dart';
-import 'utils/app_initializer.dart';
-import 'utils/platform_support.dart';
+import 'picked_file_resolver.dart';
 
-Future<void> main() async {
+/// Standalone Zaad Console: the user picks a database with the file picker.
+void main() {
   WidgetsFlutterBinding.ensureInitialized();
-  await initializePlatformBindings();
-  runApp(const ZaadPosDoctorApp());
-}
-
-class ZaadPosDoctorApp extends StatelessWidget {
-  const ZaadPosDoctorApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => DoctorState(),
-      child: MaterialApp(
-        title: 'ZaadPOS Doctor',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light(),
-        home: PlatformSupport.supportsLocalDatabase
-            ? const AppRoot()
-            : const UnsupportedPlatformScreen(),
+  const picker = StandaloneFilePicker();
+  runApp(
+    ConsoleApp(
+      filePicker: picker,
+      configFor: (dbPath) => ConsoleConfig(
+        dbPath: dbPath,
+        deviceId: 'standalone-${Platform.localHostname}',
+        filePicker: picker,
       ),
-    );
-  }
+    ),
+  );
 }
