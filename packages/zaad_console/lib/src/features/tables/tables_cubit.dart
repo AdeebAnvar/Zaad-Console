@@ -8,11 +8,12 @@ class TablesState {
     this.tables = const [],
     this.selectedTable,
     this.page,
-    this.pageSize = 100,
+    this.pageSize = 50,
     this.loadingTables = false,
     this.loadingRows = false,
     this.error,
     this.showDataOnCompact = false,
+    this.tableQuery = '',
   });
 
   final List<TableSummary> tables;
@@ -23,6 +24,13 @@ class TablesState {
   final bool loadingRows;
   final String? error;
   final bool showDataOnCompact;
+  final String tableQuery;
+
+  List<TableSummary> get visibleTables {
+    final query = tableQuery.trim().toLowerCase();
+    if (query.isEmpty) return tables;
+    return tables.where((table) => table.name.toLowerCase().contains(query)).toList();
+  }
 
   TablesState copyWith({
     List<TableSummary>? tables,
@@ -33,6 +41,7 @@ class TablesState {
     bool? loadingRows,
     String? Function()? error,
     bool? showDataOnCompact,
+    String? tableQuery,
   }) {
     return TablesState(
       tables: tables ?? this.tables,
@@ -43,6 +52,7 @@ class TablesState {
       loadingRows: loadingRows ?? this.loadingRows,
       error: error != null ? error() : this.error,
       showDataOnCompact: showDataOnCompact ?? this.showDataOnCompact,
+      tableQuery: tableQuery ?? this.tableQuery,
     );
   }
 }
@@ -101,4 +111,26 @@ class TablesCubit extends Cubit<TablesState> {
   }
 
   void showTableList() => emit(state.copyWith(showDataOnCompact: false));
+
+  void setTableQuery(String query) => emit(state.copyWith(tableQuery: query));
+
+  Future<String?> updateRow(Map<String, Object?> values) async {
+    final table = state.selectedTable;
+    final page = state.page;
+    if (table == null || page == null) return 'No table selected.';
+    final keyColumn = page.columns.contains('id') ? 'id' : page.columns.first;
+    try {
+      TableBrowser.updateRow(
+        _db,
+        table,
+        values,
+        keyColumn: keyColumn,
+        keyValue: values[keyColumn],
+      );
+      await selectTable(table, offset: page.offset);
+      return null;
+    } catch (e) {
+      return e.toString();
+    }
+  }
 }

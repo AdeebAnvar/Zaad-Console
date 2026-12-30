@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
-import 'package:zaad_console/src/app/zaad_console.dart';
 import 'package:zaad_console/zaad_console.dart';
 
 void main() {
@@ -75,6 +74,29 @@ void main() {
     expect(find.widgetWithText(TextField, 'INV-002'), findsOneWidget);
     expect(find.text('INV-001'), findsNothing);
     expect(find.text('INV-002'), findsNWidgets(2));
+  });
+
+  testWidgets('Tables page searches the grid and opens a table', (tester) async {
+    await pumpConsole(tester);
+
+    await tester.tap(find.byIcon(Icons.table_chart_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Search tables…'), findsOneWidget);
+    expect(find.text('orders'), findsWidgets);
+    expect(find.text('items'), findsWidgets);
+    expect(find.text('categories'), findsWidgets);
+
+    await tester.enterText(find.byType(TextField), 'ord');
+    await tester.pumpAndSettle();
+
+    expect(find.text('orders'), findsWidgets);
+    expect(find.text('items'), findsNothing);
+    expect(find.text('1 of 3 tables'), findsOneWidget);
+
+    await tester.tap(find.text('orders').first);
+    await tester.pumpAndSettle();
+    expect(find.text('INV-001'), findsOneWidget);
   });
 
   testWidgets('embedded mode hides file pickers', (tester) async {

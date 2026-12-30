@@ -6,6 +6,7 @@ import '../../app/console_config.dart';
 import '../../core/db/diagnostic_queries.dart';
 import '../../core/db/pos_db.dart';
 import '../../core/db/table_compare.dart';
+import '../../core/theme/zaad_tokens.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
 import 'compare_report_exporter.dart';
@@ -971,10 +972,10 @@ class _ColumnDiffTable extends StatelessWidget {
         defaultVerticalAlignment: TableCellVerticalAlignment.middle,
         children: [
           TableRow(
-            decoration: BoxDecoration(color: scheme.surfaceContainerHighest.withValues(alpha: 0.5)),
+            decoration: const BoxDecoration(color: ZaadTokens.primary),
             children: [
-              _cell('Column', bold: true, scheme: scheme),
-              _cell('$sideLabel value', bold: true, scheme: scheme),
+              _cell('Column', bold: true, scheme: scheme, header: true),
+              _cell('$sideLabel value', bold: true, scheme: scheme, header: true),
             ],
           ),
           for (final col in cols)
@@ -1000,6 +1001,7 @@ class _ColumnDiffTable extends StatelessWidget {
     bool bold = false,
     bool highlight = false,
     bool mono = false,
+    bool header = false,
   }) {
     return Container(
       color: highlight ? const Color(0xFFFFEDD5) : null,
@@ -1010,7 +1012,11 @@ class _ColumnDiffTable extends StatelessWidget {
           fontSize: 11,
           fontWeight: bold ? FontWeight.w600 : FontWeight.normal,
           fontFamily: mono ? 'monospace' : null,
-          color: highlight ? const Color(0xFF9A3412) : scheme.onSurface,
+          color: header
+              ? Colors.white
+              : highlight
+                  ? const Color(0xFF9A3412)
+                  : scheme.onSurface,
         ),
       ),
     );

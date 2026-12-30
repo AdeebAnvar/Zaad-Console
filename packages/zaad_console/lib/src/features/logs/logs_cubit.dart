@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:isolate';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
@@ -70,6 +71,7 @@ class LogsCubit extends Cubit<LogsState> {
   LogsCubit(List<ZaadLogFile> logFiles) : super(LogsState(logFiles: logFiles));
 
   StreamSubscription<List<LogLine>>? _tailSub;
+  int _loadId = 0;
 
   LogLevel Function(String)? get _levelParser {
     final log = state.selectedLog;
@@ -93,22 +95,30 @@ class LogsCubit extends Cubit<LogsState> {
 
   void deselect() {
     stopTail();
-    emit(state.copyWith(selectedLog: () => null));
+    _loadId++;
+    emit(state.copyWith(selectedLog: () => null, loading: false));
   }
 
-  void reload() {
+  Future<void> reload() async {
     final log = state.selectedLog;
     if (log == null) return;
-    emit(state.copyWith(loading: true));
+    final loadId = ++_loadId;
+    emit(state.copyWith(loading: true, error: () => null));
     try {
-      final result = LogReader.read(log.path, maxLines: 2000, fromEnd: true, levelParser: _levelParser);
-      emit(state.copyWith(readResult: result, loading: false));
+      final path = log.path;
+      final fileName = p.basename(path);
+      final result = await Isolate.run(
+        () => LogReader.read(path, maxLines: 2000, fromEnd: true, fileName: fileName),
+      );
+      if (isClosed || loadId != _loadId) return;
+      emit(state.copyWith(readResult: result, loading: false, tailLines: const []));
     } catch (e) {
+      if (isClosed || loadId != _loadId) return;
       emit(state.copyWith(error: () => e.toString(), loading: false));
     }
   }
 
-  void search(String keyword) {
+  Future<void> search(String keyword) async {
     final log = state.selectedLog;
     if (log == null) return;
     stopTail();
@@ -116,22 +126,31 @@ class LogsCubit extends Cubit<LogsState> {
     final trimmed = keyword.trim();
     if (trimmed.isEmpty && state.fromDate == null && state.toDate == null) {
       emit(state.copyWith(isSearchActive: false, keyword: ''));
-      reload();
+      await reload();
       return;
     }
 
-    emit(state.copyWith(isSearchActive: true, loading: true, keyword: trimmed));
+    final loadId = ++_loadId;
+    emit(state.copyWith(isSearchActive: true, loading: true, keyword: trimmed, error: () => null));
     try {
-      final result = LogReader.search(
-        log.path,
-        keyword: trimmed.isEmpty ? null : trimmed,
-        from: state.fromDate,
-        to: state.toDate,
-        maxResults: 2000,
-        levelParser: _levelParser,
+      final path = log.path;
+      final fileName = p.basename(path);
+      final from = state.fromDate;
+      final to = state.toDate;
+      final result = await Isolate.run(
+        () => LogReader.search(
+          path,
+          keyword: trimmed.isEmpty ? null : trimmed,
+          from: from,
+          to: to,
+          maxResults: 2000,
+          fileName: fileName,
+        ),
       );
-      emit(state.copyWith(readResult: result, loading: false));
+      if (isClosed || loadId != _loadId) return;
+      emit(state.copyWith(readResult: result, loading: false, tailLines: const []));
     } catch (e) {
+      if (isClosed || loadId != _loadId) return;
       emit(state.copyWith(error: () => e.toString(), loading: false));
     }
   }

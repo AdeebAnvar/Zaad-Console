@@ -152,6 +152,21 @@ abstract final class AppTheme {
         selectedColor: ZaadTokens.primaryLight,
         side: BorderSide(color: ZaadTokens.line),
       ),
+      dataTableTheme: const DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(ZaadTokens.primary),
+        headingTextStyle: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: Colors.white,
+          fontFamily: ZaadTokens.fontFamily,
+        ),
+        dataTextStyle: TextStyle(
+          fontSize: 12,
+          color: ZaadTokens.text,
+        ),
+        dividerThickness: 1,
+        headingRowHeight: 44,
+      ),
       splashFactory: InkSparkle.splashFactory,
     );
   }

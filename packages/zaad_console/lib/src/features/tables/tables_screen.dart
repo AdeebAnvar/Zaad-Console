@@ -1,11 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
+import '../../app/console_config.dart';
+import '../../app/console_edit_cubit.dart';
 import '../../app/console_session_cubit.dart';
 import '../../core/db/table_browser.dart';
+import '../../core/theme/zaad_tokens.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/pagination_bar.dart';
 import '../../shared/widgets/responsive.dart';
+import '../../shared/widgets/zaad_data_table.dart';
 import 'tables_cubit.dart';
 
 class TablesScreen extends StatelessWidget {
@@ -18,86 +22,214 @@ class TablesScreen extends StatelessWidget {
     }
 
     final cubit = context.read<TablesCubit>();
-    final state = context.watch<TablesCubit>().state;
 
-    return ResponsiveSplitView(
-      resizable: true,
-      initialListWidth: 260,
-      showDetail: state.showDataOnCompact && state.selectedTable != null,
-      onBack: cubit.showTableList,
-      backLabel: 'Back to tables',
-      list: _TableList(state: state, cubit: cubit),
-      detail: _DataPanel(state: state, cubit: cubit),
+    return BlocBuilder<TablesCubit, TablesState>(
+      buildWhen: (previous, current) =>
+          previous.showDataOnCompact != current.showDataOnCompact ||
+          previous.selectedTable != current.selectedTable,
+      builder: (context, state) {
+        return ResponsiveSplitView(
+          resizable: true,
+          initialListWidth: 300,
+          minListWidth: 220,
+          showDetail: state.showDataOnCompact && state.selectedTable != null,
+          onBack: cubit.showTableList,
+          backLabel: 'Back to tables',
+          list: _TableList(cubit: cubit),
+          detail: _DataPanel(cubit: cubit),
+        );
+      },
     );
   }
 }
 
-class _TableList extends StatelessWidget {
-  const _TableList({required this.state, required this.cubit});
+class _TableList extends StatefulWidget {
+  const _TableList({required this.cubit});
 
-  final TablesState state;
   final TablesCubit cubit;
 
   @override
+  State<_TableList> createState() => _TableListState();
+}
+
+class _TableListState extends State<_TableList> {
+  late final TextEditingController _search;
+
+  @override
+  void initState() {
+    super.initState();
+    _search = TextEditingController(text: widget.cubit.state.tableQuery);
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final tables = state.tables;
+    final cubit = widget.cubit;
+    return BlocBuilder<TablesCubit, TablesState>(
+      buildWhen: (previous, current) =>
+          previous.tables != current.tables ||
+          previous.tableQuery != current.tableQuery ||
+          previous.selectedTable != current.selectedTable ||
+          previous.loadingTables != current.loadingTables,
+      builder: (context, state) => _buildList(context, state, cubit),
+    );
+  }
+
+  Widget _buildList(BuildContext context, TablesState state, TablesCubit cubit) {
+    final tables = state.visibleTables;
+    final scheme = Theme.of(context).colorScheme;
+    final searching = state.tableQuery.trim().isNotEmpty;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
           padding: context.pagePadding.copyWith(bottom: 8),
-          child: Row(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Tables', style: Theme.of(context).textTheme.titleMedium),
-              const Spacer(),
-              IconButton(
-                onPressed: state.loadingTables ? null : cubit.loadTables,
-                icon: const Icon(Icons.refresh),
-                tooltip: 'Refresh table list',
+              Row(
+                children: [
+                  Text('Tables', style: Theme.of(context).textTheme.titleMedium),
+                  const Spacer(),
+                  IconButton(
+                    onPressed: state.loadingTables ? null : cubit.loadTables,
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Refresh table list',
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _search,
+                onChanged: cubit.setTableQuery,
+                decoration: InputDecoration(
+                  hintText: 'Search tables…',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  suffixIcon: searching
+                      ? IconButton(
+                          tooltip: 'Clear search',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: () {
+                            _search.clear();
+                            cubit.setTableQuery('');
+                          },
+                        )
+                      : null,
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                searching
+                    ? '${tables.length} of ${state.tables.length} tables'
+                    : '${state.tables.length} tables',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),
         ),
-        if (state.loadingTables && tables.isEmpty)
-          const Expanded(child: Center(child: CircularProgressIndicator())),
-        Expanded(
-          child: tables.isEmpty
-              ? const EmptyState(message: 'No tables found.')
-              : ListView.builder(
-                  itemCount: tables.length,
-                  itemBuilder: (context, i) {
-                    final table = tables[i];
-                    return ListTile(
-                      selected: table.name == state.selectedTable,
-                      dense: true,
-                      title: Text(table.name, style: const TextStyle(fontFamily: 'monospace', fontSize: 13)),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            '${table.rowCount}',
-                            style: TextStyle(color: Colors.grey.shade600, fontSize: 12),
-                          ),
-                          if (context.isCompact) const Icon(Icons.chevron_right, size: 18),
-                        ],
-                      ),
-                      onTap: () => cubit.selectTable(table.name, showData: context.isCompact),
-                    );
-                  },
-                ),
-        ),
+        if (state.loadingTables && state.tables.isEmpty)
+          const Expanded(child: Center(child: CircularProgressIndicator()))
+        else
+          Expanded(
+            child: tables.isEmpty
+                ? EmptyState(
+                    message: searching ? 'No tables match that search.' : 'No tables found.',
+                    icon: searching ? Icons.search_off : Icons.table_chart_outlined,
+                  )
+                : GridView.builder(
+                    padding: context.pagePadding.copyWith(top: 0),
+                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                      maxCrossAxisExtent: context.isCompact ? 220 : 280,
+                      mainAxisExtent: 78,
+                      crossAxisSpacing: 10,
+                      mainAxisSpacing: 10,
+                    ),
+                    itemCount: tables.length,
+                    itemBuilder: (context, i) {
+                      final table = tables[i];
+                      return _TableCard(
+                        table: table,
+                        selected: table.name == state.selectedTable,
+                        onTap: () => cubit.selectTable(table.name, showData: context.isCompact),
+                      );
+                    },
+                  ),
+          ),
       ],
     );
   }
 }
 
-class _DataPanel extends StatelessWidget {
-  const _DataPanel({required this.state, required this.cubit});
+class _TableCard extends StatelessWidget {
+  const _TableCard({
+    required this.table,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final TablesState state;
+  final TableSummary table;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+
+    return Material(
+      color: selected ? ZaadTokens.primaryLight : ZaadTokens.card,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(ZaadTokens.radiusSm),
+        side: BorderSide(color: selected ? ZaadTokens.primary : ZaadTokens.line),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(ZaadTokens.radiusSm),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                table.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontFamily: 'monospace',
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? ZaadTokens.primaryDark : scheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                table.rowCount == 1 ? '1 row' : '${table.rowCount} rows',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: selected ? ZaadTokens.primary : scheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _DataPanel extends StatelessWidget {
+  const _DataPanel({required this.cubit});
+
   final TablesCubit cubit;
 
-  Widget _pagination(BuildContext context, TablePage page) {
+  Widget _pagination(BuildContext context, TablesState state, TablePage page) {
     return Padding(
       padding: context.pagePadding.copyWith(top: 8, bottom: 8),
       child: PaginationBar(
@@ -113,6 +245,17 @@ class _DataPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return BlocBuilder<TablesCubit, TablesState>(
+      buildWhen: (previous, current) =>
+          previous.page != current.page ||
+          previous.selectedTable != current.selectedTable ||
+          previous.loadingRows != current.loadingRows ||
+          previous.error != current.error,
+      builder: (context, state) => _buildBody(context, state),
+    );
+  }
+
+  Widget _buildBody(BuildContext context, TablesState state) {
     if (state.error != null) {
       return Center(
         child: Padding(
@@ -142,62 +285,130 @@ class _DataPanel extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge?.copyWith(fontFamily: 'monospace'),
           ),
         ),
-        _pagination(context, page),
+        _pagination(context, state, page),
         if (state.loadingRows) const LinearProgressIndicator(minHeight: 2),
         Expanded(
           child: page.rows.isEmpty
               ? const EmptyState(message: 'This table has no rows.')
-              : SingleChildScrollView(
-                  padding: context.pagePadding.copyWith(top: 0, bottom: 0),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: _TableDataGrid(columns: page.columns, rows: page.rows),
+              : Padding(
+                  padding: context.pagePadding.copyWith(top: 0, bottom: 4),
+                  child: ZaadScrollableTable.fromMaps(
+                    key: ValueKey('$table-${page.offset}-${page.limit}'),
+                    columns: page.columns,
+                    rows: page.rows,
+                    onRowTap: context.watch<ConsoleEditCubit>().state.unlocked
+                        ? (index) => _editRow(context, table, page.rows[index])
+                        : null,
                   ),
                 ),
         ),
         const Divider(height: 1),
-        _pagination(context, page),
+        _pagination(context, state, page),
       ],
     );
   }
-}
 
-class _TableDataGrid extends StatelessWidget {
-  const _TableDataGrid({required this.columns, required this.rows});
-
-  final List<String> columns;
-  final List<Map<String, Object?>> rows;
-
-  static const _maxCellLength = 120;
-
-  @override
-  Widget build(BuildContext context) {
-    return DataTable(
-      headingRowColor: WidgetStateProperty.all(Colors.grey.shade100),
-      columns: columns.map((c) => DataColumn(label: Text(c, style: const TextStyle(fontSize: 12)))).toList(),
-      rows: rows
-          .map(
-            (row) => DataRow(
-              cells: columns
-                  .map(
-                    (col) => DataCell(
-                      SelectableText(
-                        _formatCell(row[col]),
-                        style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-                      ),
-                    ),
-                  )
-                  .toList(),
+  Future<void> _editRow(
+    BuildContext context,
+    String table,
+    Map<String, Object?> row,
+  ) async {
+    final config = context.read<ConsoleConfig>();
+    if (config.protectedTables.contains(table)) {
+      final typed = await showDialog<String>(
+        context: context,
+        builder: (ctx) {
+          final controller = TextEditingController();
+          return AlertDialog(
+            title: Text('Protected table: $table'),
+            content: TextField(
+              controller: controller,
+              decoration: InputDecoration(hintText: 'Type $table to confirm'),
             ),
-          )
-          .toList(),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+                child: const Text('Continue'),
+              ),
+            ],
+          );
+        },
+      );
+      if (typed != table || !context.mounted) return;
+    }
+
+    final controllers = {
+      for (final entry in row.entries)
+        entry.key: TextEditingController(text: entry.value?.toString() ?? ''),
+    };
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Edit $table'),
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              children: [
+                for (final entry in controllers.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: TextField(
+                      controller: entry.value,
+                      decoration: InputDecoration(labelText: entry.key, isDense: true),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Save')),
+        ],
+      ),
     );
+    if (saved != true || !context.mounted) {
+      for (final c in controllers.values) {
+        c.dispose();
+      }
+      return;
+    }
+
+    final values = <String, Object?>{
+      for (final entry in controllers.entries)
+        entry.key: _coerce(row[entry.key], entry.value.text),
+    };
+    for (final c in controllers.values) {
+      c.dispose();
+    }
+
+    final error = await cubit.updateRow(values);
+    if (!context.mounted) return;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    await context.read<ConsoleEditCubit>().recordChange(
+          action: 'update_row',
+          table: table,
+          before: row,
+          after: values,
+        );
   }
 
-  static String _formatCell(Object? value) {
-    if (value == null) return '';
-    final text = value.toString();
-    if (text.length <= _maxCellLength) return text;
-    return '${text.substring(0, _maxCellLength)}…';
+  Object? _coerce(Object? original, String text) {
+    if (text.isEmpty) return null;
+    if (original is int) return int.tryParse(text) ?? text;
+    if (original is double) return double.tryParse(text) ?? text;
+    if (original is num) return num.tryParse(text) ?? text;
+    if (original is bool) {
+      final lower = text.toLowerCase();
+      if (lower == 'true' || lower == '1') return true;
+      if (lower == 'false' || lower == '0') return false;
+    }
+    return text;
   }
 }
+

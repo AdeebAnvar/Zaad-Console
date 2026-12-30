@@ -1,7 +1,12 @@
 # zaad_console
 
-Read-only ZaadPOS database console. Embed it in the POS (in-process, GoRouter)
-or run it standalone (see the repo root).
+ZaadPOS database console. Embed it in the POS with Navigator
+(`openZaadConsole` / `ZaadConsole`) or run it standalone (see the repo root).
+
+The POS opens the console in-process on Windows, Android and iOS. It auto-fills
+the ZaadPOS data folder and the POS install folder, shows the logged-in branch
+and users, and stays read-only until a support user unlocks edit mode against
+the tenant backend. See [BACKEND_API.md](BACKEND_API.md).
 
 ## Embedding in the POS
 
@@ -15,64 +20,37 @@ dependencies:
 ```dart
 import 'package:zaad_console/zaad_console.dart';
 
-final router = GoRouter(
-  routes: [
-    ...posRoutes,
-    ...consoleRoutes(
-      config: ConsoleConfig(
-        dbPath: appDatabasePath,          // the POS's own pos.sqlite
-        logsDir: appLogsDir,              // optional
-        backupsDir: appBackupsDir,        // optional, read-only
-        deviceId: deviceInfo.id,
-        protectedTables: {'sync_outbox', 'sync_inbox'},
-      ),
-    ),
-  ],
+await openZaadConsole(
+  context,
+  config: ConsoleConfig(
+    dbPath: dbPath,
+    zaadPosDir: zaadPosDir,
+    posInstallDir: posInstallDir,
+    deviceId: deviceId,
+    apiBaseUrl: tenantApiBaseUrl,
+    allowEditMode: true,
+    allowPathEdit: true,
+    unlockVerifier: BackendSupportUnlockVerifier(apiBaseUrl: tenantApiBaseUrl),
+    filePicker: hostFilePicker,
+  ),
 );
-
-// Anywhere in the POS UI — renders nothing unless both gates pass:
-ConsoleLauncherButton(allowed: currentUser.isManager)
 ```
 
-`ConsoleLauncherButton` pushes `/console`; you can also call
-`context.push('/console')` or `context.push('/console?section=orders')`.
-The console's close button pops back to the POS.
+Named-route hosts can push a screen that builds `ZaadConsole` with the same
+config. The close button pops back to the POS.
 
-### Desktop: launch the standalone console instead
-
-On Windows and macOS the POS starts the separate console app rather than
-embedding it. Build the arguments with the same parser the console uses:
-
-```dart
-final request = ConsoleLaunchRequest(
-  dbPath: appDatabasePath,
-  deviceId: deviceInfo.id,
-  logsDir: appLogsDir,
-  backupsDir: appBackupsDir,
-);
-await Process.start(consoleExePath, request.toArguments()); // Windows
-// macOS: launchUrl(request.toUri())  ->  zaadconsole://open?...
-```
-
-### Build flag
-
-The console is compiled out unless the POS is built with:
-
-```sh
-flutter run   --dart-define=ENABLE_CONSOLE=true
-flutter build windows --dart-define=ENABLE_CONSOLE=true
-```
-
-Without it, `consoleRoutes` returns no routes and `ConsoleLauncherButton`
-renders nothing, regardless of the role check.
+`consoleRoutes` / `ConsoleLauncherButton` remain available for GoRouter hosts
+and still honour `--dart-define=ENABLE_CONSOLE=true`. The POS named-route
+integration does not use that flag.
 
 ### Embedded vs standalone
 
 | | Embedded (POS) | Standalone |
 |---|---|---|
-| Database | `ConsoleConfig.dbPath` only | picked by the user |
-| File picker | none (`filePicker: null`) | `ConsoleConfig.filePicker` |
-| Compare second DB / save reports | hidden | available |
+| Database | auto-filled ZaadPOS `local/pos.sqlite` | picked by the user |
+| Folders | ZaadPOS + POS install, click to correct | same, plus file picker |
+| File picker | host picker when path edit is on | `ConsoleConfig.filePicker` |
+| Edit mode | support unlock via tenant API | same, when `ZAAD_API_BASE` is set |
 
 The package itself does not depend on `file_picker` or `path_provider`, so the
 POS doesn't pick up their plugins, sandbox entitlements or storage permissions.

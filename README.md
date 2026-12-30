@@ -6,8 +6,8 @@ while ZaadPOS keeps running.
 
 The console lives in the `packages/zaad_console` Flutter package and runs two ways:
 
-- **Embedded** in the POS, in-process, via GoRouter (`context.push('/console')`).
-  See [packages/zaad_console/README.md](packages/zaad_console/README.md).
+- **Embedded** in the POS, in-process, via Navigator (`openZaadConsole` or a
+  named `/console` route). See [packages/zaad_console/README.md](packages/zaad_console/README.md).
 - **Standalone**: this repo's root app, which adds a file picker so you can open
   any `pos.sqlite` or ZaadPOS folder.
 
@@ -15,23 +15,27 @@ The console lives in the `packages/zaad_console` Flutter package and runs two wa
 
 | Section     | What it does                                                                 |
 |-------------|------------------------------------------------------------------------------|
-| Open        | Shows the resolved database/backup/media paths; standalone can pick another database. |
-| Health      | Terminal role, order/item counts, last sync, backup folder summary.          |
+| Open        | Auto-filled ZaadPOS and POS folders; click a path to correct it. Backup is review-only. |
+| Health      | Branch name/logo, logged-in user, branch users, counts, last sync.           |
 | Diagnostics | Stuck sync inbox, duplicate `server_order_id`, missing invoices, backlog, catalog integrity. |
 | Orders      | Search by invoice number or id; order detail with `hub_metadata` and logs.  |
-| Tables      | Browse any table with paging.                                                |
-| SQL         | Run read-only queries (`SELECT`, `WITH`, `EXPLAIN`, safe `PRAGMA`).          |
-| Logs        | View, search, filter and tail `hub-node.log`, `app.log`, reconcile logs.    |
+| Tables      | Browse any table with paging. After support unlock, tap a row to edit it.    |
+| SQL         | Workbench-style editor: one statement, current result. Writes need unlock.   |
+| Logs        | All discovered logs, grouped and shown in a readable line format.            |
 | Compare     | Diff two databases table by table (e.g. MAIN vs SUB terminal).              |
 
 Each section keeps its state in a cubit scoped to the open database, so
 switching sections doesn't lose searches, pages, query history or log filters.
 
-## Read-only guarantees
+## Read-only by default
 
-- Databases are opened with `OpenMode.readOnly` and `PRAGMA query_only = ON`.
-- The SQL shell only accepts read statements; writes and unsafe pragmas are refused.
+- Databases open with `OpenMode.readOnly` and `PRAGMA query_only = ON`.
+- The SQL shell accepts read statements until support unlocks edit mode.
+- After unlock, INSERT/UPDATE/DELETE/REPLACE and table-row edits are allowed.
+  Schema changes stay blocked. Every unlock and write is appended to
+  `ZaadPOS/local/console_edit_audit.jsonl` and posted to the tenant audit API.
 - Log files are opened with `FileMode.read` only.
+- Backup files are listed for review; the console never writes or deletes them.
 - Files that can't be read in place (e.g. mobile content URIs) are copied to the
   app's temp directory first; the original is never touched.
 

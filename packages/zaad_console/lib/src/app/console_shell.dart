@@ -9,6 +9,7 @@ import '../features/open/open_screen.dart';
 import '../features/orders/orders_screen.dart';
 import '../features/query_editor/query_editor_screen.dart';
 import '../features/tables/tables_screen.dart';
+import 'console_identity_bar.dart';
 import 'console_section.dart';
 
 class ConsoleShell extends StatefulWidget {
@@ -35,16 +36,23 @@ class _ConsoleShellState extends State<ConsoleShell> {
     final scheme = Theme.of(context).colorScheme;
 
     _visited.add(section);
-    final body = KeyedSubtree(
-      key: _bodyKey,
-      child: IndexedStack(
-        index: section.index,
-        sizing: StackFit.expand,
-        children: [
-          for (final s in ConsoleSection.values)
-            _visited.contains(s) ? _sectionBody(s) : const SizedBox.shrink(),
-        ],
-      ),
+    final body = Column(
+      children: [
+        const ConsoleIdentityBar(),
+        Expanded(
+          child: KeyedSubtree(
+            key: _bodyKey,
+            child: IndexedStack(
+              index: section.index,
+              sizing: StackFit.expand,
+              children: [
+                for (final s in ConsoleSection.values)
+                  _visited.contains(s) ? _sectionBody(s) : const SizedBox.shrink(),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
 
     if (compact) {

@@ -65,6 +65,22 @@ class HealthScreen extends StatelessWidget {
             ),
           ),
           AnimatedLanding(
+            delay: const Duration(milliseconds: 70),
+            child: InfoCard(
+              icon: Icons.storefront_outlined,
+              title: 'Logged-in branch users',
+              children: [
+                for (final user in context.watch<ConsoleSessionCubit>().state.identity?.users ?? const [])
+                  InfoRow(
+                    label: user.name,
+                    value: [user.usertype, if (user.role != null && user.role!.isNotEmpty) user.role].join(' · '),
+                  ),
+                if ((context.watch<ConsoleSessionCubit>().state.identity?.users ?? const []).isEmpty)
+                  const InfoRow(label: 'Users', value: 'None found for this branch'),
+              ],
+            ),
+          ),
+          AnimatedLanding(
             delay: const Duration(milliseconds: 80),
             child: InfoCard(
               icon: Icons.point_of_sale_rounded,
@@ -73,7 +89,15 @@ class HealthScreen extends StatelessWidget {
             InfoRow(label: 'Role (MAIN/SUB)', value: h.terminalRole),
             InfoRow(label: 'Role source', value: h.roleSource),
             InfoRow(label: 'Branch ID', value: '${h.branchId ?? '—'}'),
+            InfoRow(
+              label: 'Branch name',
+              value: context.watch<ConsoleSessionCubit>().state.identity?.branchName ?? '—',
+            ),
             InfoRow(label: 'Session user role', value: h.sessionUserRole ?? '—'),
+            InfoRow(
+              label: 'Logged-in user',
+              value: context.watch<ConsoleSessionCubit>().state.identity?.sessionUserName ?? '—',
+            ),
             ],
           ),
           ),

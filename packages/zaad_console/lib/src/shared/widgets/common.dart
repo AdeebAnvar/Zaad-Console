@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/zaad_tokens.dart';
 import 'responsive.dart';
+import 'zaad_data_table.dart';
 
 class StatusBadge extends StatelessWidget {
   const StatusBadge({super.key, required this.ok, required this.label});
@@ -122,30 +123,14 @@ class DetailTable extends StatelessWidget {
       columns.addAll(row.keys);
     }
     final headers = columns.toList()..sort();
-    final scheme = Theme.of(context).colorScheme;
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: DataTable(
-            headingRowColor: WidgetStateProperty.all(scheme.surfaceContainerHighest.withValues(alpha: 0.5)),
-            columns: headers.map((h) => DataColumn(label: Text(h, style: const TextStyle(fontSize: 12)))).toList(),
-            rows: rows
-                .map(
-                  (row) => DataRow(
-                    cells: headers.map((h) => DataCell(Text(row[h] ?? ''))).toList(),
-                  ),
-                )
-                .toList(),
-          ),
-        ),
-      ),
+    return ZaadScrollableTable(
+      columns: headers,
+      rows: [
+        for (final row in rows) [for (final header in headers) row[header] ?? ''],
+      ],
+      expand: false,
+      maxHeight: 320,
     );
   }
 }

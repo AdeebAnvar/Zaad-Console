@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -87,7 +90,10 @@ class LogReader {
     int maxLines = 1000,
     bool fromEnd = true,
     LogLevel Function(String)? levelParser,
+    String? fileName,
   }) {
+    final parser = levelParser ??
+        (fileName == null ? null : LogLevelParser.parserForFile(fileName));
     final file = File(path);
     final raf = file.openSync(mode: FileMode.read);
     try {
@@ -96,52 +102,116 @@ class LogReader {
         return const LogReadResult(lines: [], totalLines: 0);
       }
 
-      final content = file.readAsStringSync();
-      final rawLines = content.split('\n');
-      // Remove trailing empty line from final newline
-      if (rawLines.isNotEmpty && rawLines.last.isEmpty) {
-        rawLines.removeLast();
-      }
-
-      final totalLines = rawLines.length;
       final cap = maxLines.clamp(1, maxReadLines);
-
-      List<String> selected;
-      int startLineNumber;
-      bool truncated;
-
-      if (fromEnd && totalLines > cap) {
-        selected = rawLines.sublist(totalLines - cap);
-        startLineNumber = totalLines - cap + 1;
-        truncated = true;
-      } else if (totalLines > cap) {
-        selected = rawLines.sublist(0, cap);
-        startLineNumber = 1;
-        truncated = true;
-      } else {
-        selected = rawLines;
-        startLineNumber = 1;
-        truncated = false;
+      if (fromEnd) {
+        return _readTail(raf, length, cap, parser);
       }
 
-      final lines = <LogLine>[];
-      for (var i = 0; i < selected.length; i++) {
-        lines.add(LogLine(
-          lineNumber: startLineNumber + i,
-          text: selected[i],
-          timestamp: _parseTimestamp(selected[i]),
-          level: levelParser?.call(selected[i]) ?? LogLevel.unknown,
-        ));
-      }
-
+      final rawLines = _splitLines(utf8.decode(raf.readSync(length), allowMalformed: true));
+      final totalLines = rawLines.length;
+      final truncated = totalLines > cap;
+      final selected = truncated ? rawLines.sublist(0, cap) : rawLines;
       return LogReadResult(
-        lines: lines,
+        lines: _toLogLines(selected, startLineNumber: 1, parser: parser),
         totalLines: totalLines,
         truncated: truncated,
       );
     } finally {
       raf.closeSync();
     }
+  }
+
+  static LogReadResult _readTail(
+    RandomAccessFile raf,
+    int length,
+    int cap,
+    LogLevel Function(String)? parser,
+  ) {
+    const chunkSize = 64 * 1024;
+    final chunks = <List<int>>[];
+    var position = length;
+    var newlineCount = 0;
+
+    while (position > 0 && newlineCount <= cap) {
+      final start = math.max(0, position - chunkSize);
+      raf.setPositionSync(start);
+      final chunk = raf.readSync(position - start);
+      chunks.add(chunk);
+      newlineCount += _countNewlines(chunk);
+      position = start;
+    }
+
+    final tailBytes = _joinChunks(chunks.reversed);
+    final tailLines = _splitLines(utf8.decode(tailBytes, allowMalformed: true));
+    final truncated = position > 0 || tailLines.length > cap;
+    final selected = tailLines.length > cap ? tailLines.sublist(tailLines.length - cap) : tailLines;
+    final totalLines = position == 0 ? tailLines.length : _countLines(raf, length);
+    final startLineNumber = math.max(1, totalLines - selected.length + 1);
+
+    return LogReadResult(
+      lines: _toLogLines(selected, startLineNumber: startLineNumber, parser: parser),
+      totalLines: totalLines,
+      truncated: truncated && totalLines > selected.length,
+    );
+  }
+
+  static int _countLines(RandomAccessFile raf, int length) {
+    const chunkSize = 64 * 1024;
+    var position = 0;
+    var lines = 0;
+    var lastByte = 0;
+    raf.setPositionSync(0);
+    while (position < length) {
+      final chunk = raf.readSync(math.min(chunkSize, length - position));
+      if (chunk.isEmpty) break;
+      lines += _countNewlines(chunk);
+      lastByte = chunk.last;
+      position += chunk.length;
+    }
+    if (length > 0 && lastByte != 10) lines += 1;
+    return lines;
+  }
+
+  static int _countNewlines(List<int> bytes) {
+    var count = 0;
+    for (final byte in bytes) {
+      if (byte == 10) count++;
+    }
+    return count;
+  }
+
+  static Uint8List _joinChunks(Iterable<List<int>> chunks) {
+    final builder = BytesBuilder(copy: false);
+    for (final chunk in chunks) {
+      builder.add(chunk);
+    }
+    return builder.takeBytes();
+  }
+
+  static List<String> _splitLines(String content) {
+    final rawLines = content.split('\n');
+    if (rawLines.isNotEmpty && rawLines.last.isEmpty) {
+      rawLines.removeLast();
+    }
+    return [
+      for (final line in rawLines) line.endsWith('\r') ? line.substring(0, line.length - 1) : line,
+    ];
+  }
+
+  static List<LogLine> _toLogLines(
+    List<String> selected, {
+    required int startLineNumber,
+    required LogLevel Function(String)? parser,
+  }) {
+    return [
+      for (var i = 0; i < selected.length; i++)
+        LogLine(
+          lineNumber: startLineNumber + i,
+          text: selected[i],
+          timestamp: _parseTimestamp(selected[i]),
+          level: parser?.call(selected[i]) ?? LogLevel.unknown,
+        ),
+    ];
   }
 
   /// Searches a log file for lines matching [keyword] (case-insensitive).
@@ -153,13 +223,12 @@ class LogReader {
     DateTime? to,
     int maxResults = 500,
     LogLevel Function(String)? levelParser,
+    String? fileName,
   }) {
+    final parser = levelParser ??
+        (fileName == null ? null : LogLevelParser.parserForFile(fileName));
     final file = File(path);
-    final content = file.readAsStringSync();
-    final rawLines = content.split('\n');
-    if (rawLines.isNotEmpty && rawLines.last.isEmpty) {
-      rawLines.removeLast();
-    }
+    final rawLines = file.readAsLinesSync();
 
     final lowerKeyword = keyword?.toLowerCase();
     final results = <LogLine>[];
@@ -179,7 +248,7 @@ class LogReader {
         lineNumber: i + 1,
         text: line,
         timestamp: ts,
-        level: levelParser?.call(line) ?? LogLevel.unknown,
+        level: parser?.call(line) ?? LogLevel.unknown,
       ));
       if (results.length >= maxResults) {
         truncated = true;
@@ -246,7 +315,12 @@ class _TailStream {
     final file = File(path);
     if (file.existsSync()) {
       _lastLength = file.lengthSync();
-      _lineCount = file.readAsStringSync().split('\n').length - 1;
+      final raf = file.openSync(mode: FileMode.read);
+      try {
+        _lineCount = LogReader._countLines(raf, _lastLength);
+      } finally {
+        raf.closeSync();
+      }
     }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (_) => _poll());

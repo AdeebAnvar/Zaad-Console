@@ -11,6 +11,7 @@ import '../features/orders/orders_cubit.dart';
 import '../features/query_editor/query_editor_cubit.dart';
 import '../features/tables/tables_cubit.dart';
 import 'console_config.dart';
+import 'console_edit_cubit.dart';
 import 'console_section.dart';
 import 'console_session_cubit.dart';
 import 'console_shell.dart';
@@ -39,11 +40,17 @@ class _ZaadConsoleState extends State<ZaadConsole> {
   late final ConsoleSessionCubit _session = ConsoleSessionCubit(
     logsDir: widget.config.logsDir,
     backupsDir: widget.config.backupsDir,
-  )..open(widget.config.dbPath);
+    posInstallDir: widget.config.posInstallDir,
+  )..open(widget.config.zaadPosDir ?? widget.config.dbPath);
   late final ConsoleNavCubit _nav = ConsoleNavCubit(widget.initialSection);
+  late final ConsoleEditCubit _edit = ConsoleEditCubit(
+    config: widget.config,
+    session: _session,
+  );
 
   @override
   void dispose() {
+    _edit.close();
     _session.close();
     _nav.close();
     super.dispose();
@@ -63,6 +70,7 @@ class _ZaadConsoleState extends State<ZaadConsole> {
           providers: [
             BlocProvider.value(value: _session),
             BlocProvider.value(value: _nav),
+            BlocProvider.value(value: _edit),
           ],
           child: BlocConsumer<ConsoleSessionCubit, ConsoleSessionState>(
             listenWhen: (a, b) => a.db != b.db || a.error != b.error,
@@ -95,6 +103,7 @@ class _FeatureScope extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final db = session.db;
+    final edit = context.read<ConsoleEditCubit>();
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => CompareCubit(primary: db)),
@@ -103,7 +112,7 @@ class _FeatureScope extends StatelessWidget {
           BlocProvider(lazy: false, create: (_) => DiagnosticsCubit(db)),
           BlocProvider(create: (_) => OrdersCubit(db)),
           BlocProvider(create: (_) => TablesCubit(db)),
-          BlocProvider(create: (_) => QueryEditorCubit(db)),
+          BlocProvider(create: (_) => QueryEditorCubit(db, edit: edit)),
           BlocProvider(create: (_) => LogsCubit(session.paths?.logFiles ?? const [])),
         ],
       ],

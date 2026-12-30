@@ -13,6 +13,7 @@ abstract final class ZaadTables {
   static const sessions = 'sessions';
   static const syncMetaState = 'sync_meta_state';
   static const branches = 'branches';
+  static const users = 'users';
 }
 
 /// Minimal column documentation mirroring ZaadPOS [Orders], [OrderLogs], etc.

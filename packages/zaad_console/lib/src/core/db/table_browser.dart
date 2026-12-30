@@ -53,6 +53,26 @@ abstract final class TableBrowser {
     return TablePage(columns: columns, rows: rows, totalRows: totalRows, offset: offset, limit: limit);
   }
 
+  static int updateRow(
+    PosDb db,
+    String table,
+    Map<String, Object?> values, {
+    required String keyColumn,
+    required Object? keyValue,
+  }) {
+    if (!_tableExists(db, table)) {
+      throw ArgumentError('Unknown table: $table');
+    }
+    final quoted = _quoteIdent(table);
+    final columns = values.keys.where((c) => c != keyColumn).toList();
+    if (columns.isEmpty) return 0;
+    final assignments = columns.map((c) => '"${_quoteIdent(c)}" = ?').join(', ');
+    return db.executeWrite(
+      'UPDATE "$quoted" SET $assignments WHERE "${_quoteIdent(keyColumn)}" = ?',
+      [...columns.map((c) => values[c]), keyValue],
+    );
+  }
+
   static bool _tableExists(PosDb db, String table) {
     final rows = db.selectRows("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?", [table]);
     return rows.isNotEmpty;

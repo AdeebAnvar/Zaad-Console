@@ -8,10 +8,16 @@ import 'diagnostic_queries.dart';
 import 'table_browser.dart';
 import 'zaad_tables.dart';
 
-/// Opens [pos.sqlite] read-only. WAL sidecars are read for a consistent snapshot;
-/// no checkpoint or write pragmas are applied to the source files.
+/// Opens [pos.sqlite]. Default is read-only. WAL sidecars are read for a
+/// consistent snapshot. Write mode is used only after support unlock.
 class PosDb {
-  PosDb._(this._db, this.filePath, this.zaadFolderPath, this.backupFolderPath);
+  PosDb._(
+    this._db,
+    this.filePath,
+    this.zaadFolderPath,
+    this.backupFolderPath, {
+    required this.readOnly,
+  });
 
   final Database _db;
   final String filePath;
@@ -20,6 +26,8 @@ class PosDb {
   /// The POS's backup folder, scanned read-only.
   final String? backupFolderPath;
 
+  final bool readOnly;
+
   bool _closed = false;
   final Map<String, Set<String>> _columnCache = {};
 
@@ -27,6 +35,7 @@ class PosDb {
     required String dbPath,
     String? zaadFolderPath,
     String? backupFolderPath,
+    bool readOnly = true,
   }) {
     final normalized = p.normalize(dbPath);
     final file = File(normalized);
@@ -34,17 +43,21 @@ class PosDb {
       return PosDbOpenResult.failure('Database file not found:\n$normalized');
     }
 
-    final openAttempt = _openReadOnly(normalized);
+    final openAttempt = readOnly ? _openReadOnly(normalized) : _openWritable(normalized);
     if (openAttempt.error != null) {
       return PosDbOpenResult.failure(openAttempt.error!);
     }
 
     final db = openAttempt.db!;
     try {
-      try {
-        db.execute('PRAGMA query_only = ON');
-      } catch (_) {
-        // Some SQLite builds reject query_only on a read-only handle — safe to skip.
+      if (readOnly) {
+        try {
+          db.execute('PRAGMA query_only = ON');
+        } catch (_) {
+          // Some SQLite builds reject query_only on a read-only handle — safe to skip.
+        }
+      } else {
+        db.execute('PRAGMA busy_timeout = 5000');
       }
       db.select('SELECT 1');
 
@@ -56,11 +69,27 @@ class PosDb {
       }
 
       return PosDbOpenResult.success(
-        PosDb._(db, normalized, zaadFolderPath, backupFolderPath),
+        PosDb._(
+          db,
+          normalized,
+          zaadFolderPath,
+          backupFolderPath,
+          readOnly: readOnly,
+        ),
       );
     } catch (e) {
       db.dispose();
       return PosDbOpenResult.failure(_openErrorMessage(normalized, e));
+    }
+  }
+
+  static ({Database? db, String? error}) _openWritable(String path) {
+    try {
+      final db = sqlite3.open(path, mode: OpenMode.readWrite);
+      db.select('SELECT 1');
+      return (db: db, error: null);
+    } catch (e) {
+      return (db: null, error: _openErrorMessage(path, e));
     }
   }
 
@@ -184,6 +213,16 @@ class PosDb {
     return _db.select(sql, args).map((r) => Map<String, Object?>.from(r)).toList();
   }
 
+  /// Runs a write statement. Throws if this handle is read-only.
+  int executeWrite(String sql, [List<Object?> args = const []]) {
+    if (readOnly) {
+      throw StateError('Database is open read-only.');
+    }
+    _db.execute(sql, args);
+    _columnCache.clear();
+    return _db.updatedRows;
+  }
+
   Future<HealthSummary> loadHealthSummary() async => DiagnosticQueries.health(this);
 
   Future<List<DiagnosticCheck>> loadDiagnosticChecks() async =>
@@ -206,8 +245,12 @@ class PosDb {
   Future<TablePage> loadTablePage(String table, {int limit = 100, int offset = 0}) async =>
       TableBrowser.loadPage(this, table, limit: limit, offset: offset);
 
-  Future<SqlRunResult> runSql(String sql, {int limit = SqlRunner.defaultLimit}) async =>
-      SqlRunner.run(this, sql, limit: limit);
+  Future<SqlRunResult> runSql(
+    String sql, {
+    int limit = SqlRunner.defaultLimit,
+    bool allowWrite = false,
+  }) async =>
+      SqlRunner.run(this, sql, limit: limit, allowWrite: allowWrite && !readOnly);
 
   int get fileSizeBytes => File(filePath).lengthSync();
 

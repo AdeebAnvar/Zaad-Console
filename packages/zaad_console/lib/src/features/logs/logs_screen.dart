@@ -8,6 +8,7 @@ import '../../shared/widgets/common.dart';
 import '../../shared/widgets/page_header.dart';
 import '../../shared/widgets/responsive.dart';
 import 'log_level_parser.dart';
+import 'log_readable.dart';
 import 'log_reader.dart';
 import 'logs_cubit.dart';
 
@@ -47,18 +48,6 @@ class _LogsViewState extends State<_LogsView> {
     _cubit.selectLog(log);
   }
 
-  void _scrollToBottom() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
   Future<void> _pickFromDate() async {
     final picked = await showDatePicker(
       context: context,
@@ -90,19 +79,16 @@ class _LogsViewState extends State<_LogsView> {
         icon: Icons.description_outlined,
         message: 'No log files found in the ZaadPOS folder.\n\n'
             'Expected locations:\n'
-            '• server/logs/hub-node.log\n'
-            '• local/day_closing_reconcile.log\n'
-            '• local/app.log',
+            '• local/app.log (frontend)\n'
+            '• local/push_sync.log (push)\n'
+            '• local/pull_sync.log (pull)\n'
+            '• C:\\POS\\logs\\hub-node.log (hub)',
       );
     }
 
     final selected = state.selectedLog;
 
-    return BlocListener<LogsCubit, LogsState>(
-      listenWhen: (a, b) =>
-          (a.readResult != b.readResult && !b.isSearchActive) || a.tailLines.length != b.tailLines.length,
-      listener: (_, _) => _scrollToBottom(),
-      child: ResponsiveSplitView(
+    return ResponsiveSplitView(
         resizable: true,
         initialListWidth: 260,
         minListWidth: 200,
@@ -138,12 +124,11 @@ class _LogsViewState extends State<_LogsView> {
                 onReload: _cubit.reload,
                 onLevelFilterChanged: _cubit.setLevelFilter,
               ),
-      ),
     );
   }
 }
 
-class _LogFileList extends StatelessWidget {
+class _LogFileList extends StatefulWidget {
   const _LogFileList({
     required this.logFiles,
     required this.selected,
@@ -155,8 +140,38 @@ class _LogFileList extends StatelessWidget {
   final ValueChanged<ZaadLogFile> onSelect;
 
   @override
+  State<_LogFileList> createState() => _LogFileListState();
+}
+
+class _LogFileListState extends State<_LogFileList> {
+  late Map<String, LogFileInfo?> _infoByPath = _readInfo(widget.logFiles);
+
+  @override
+  void didUpdateWidget(covariant _LogFileList oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.logFiles != widget.logFiles) {
+      _infoByPath = _readInfo(widget.logFiles);
+    }
+  }
+
+  static Map<String, LogFileInfo?> _readInfo(List<ZaadLogFile> logFiles) {
+    return {
+      for (final log in logFiles)
+        log.path: () {
+          try {
+            return LogReader.getInfo(log.path);
+          } catch (_) {
+            return null;
+          }
+        }(),
+    };
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final logFiles = widget.logFiles;
+    final selected = widget.selected;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -167,7 +182,7 @@ class _LogFileList extends StatelessWidget {
             child: PageHeader(
               icon: Icons.description_outlined,
               title: 'Log Files',
-              subtitle: '${logFiles.length} file${logFiles.length == 1 ? '' : 's'} found',
+              subtitle: _logSummary(logFiles),
             ),
           ),
         ),
@@ -178,15 +193,25 @@ class _LogFileList extends StatelessWidget {
             itemBuilder: (context, i) {
               final log = logFiles[i];
               final isSelected = selected?.path == log.path;
+              final info = _infoByPath[log.path];
+              final showHeader = i == 0 || logFiles[i - 1].group != log.group;
 
-              LogFileInfo? info;
-              try {
-                info = LogReader.getInfo(log.path);
-              } catch (_) {}
-
-              return AnimatedLanding(
-                delay: Duration(milliseconds: 60 * i),
-                child: Card(
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showHeader)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(8, 10, 8, 4),
+                      child: Text(
+                        log.group.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.primary,
+                        ),
+                      ),
+                    ),
+                  Card(
                   margin: const EdgeInsets.symmetric(vertical: 4),
                   color: isSelected ? scheme.primaryContainer.withValues(alpha: 0.6) : null,
                   child: ListTile(
@@ -209,15 +234,28 @@ class _LogFileList extends StatelessWidget {
                           )
                         : null,
                     selected: isSelected,
-                    onTap: () => onSelect(log),
+                    onTap: () => widget.onSelect(log),
                   ),
                 ),
+                ],
               );
             },
           ),
         ),
       ],
     );
+  }
+
+  static String _logSummary(List<ZaadLogFile> files) {
+    final counts = <ZaadLogGroup, int>{};
+    for (final file in files) {
+      counts[file.group] = (counts[file.group] ?? 0) + 1;
+    }
+    return [
+      '${files.length} file${files.length == 1 ? '' : 's'}',
+      for (final group in ZaadLogGroup.values)
+        if ((counts[group] ?? 0) > 0) '${group.label} ${counts[group]}',
+    ].join(' · ');
   }
 
   static String _formatDate(DateTime dt) {
@@ -432,7 +470,8 @@ class _LogDetailPanel extends StatelessWidget {
 
     final scheme = Theme.of(context).colorScheme;
     final keyword = searchController.text.trim().toLowerCase();
-    final resultLineCount = result?.lines.length ?? 0;
+    final lastLoadedLine = result?.lines.isNotEmpty == true ? result!.lines.last.lineNumber : 0;
+    final newestFirst = !isSearchActive;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -448,23 +487,22 @@ class _LogDetailPanel extends StatelessWidget {
             ),
           ),
         Expanded(
-          child: SelectionArea(
-            child: ListView.builder(
-              controller: scrollController,
-              padding: const EdgeInsets.all(12),
-              itemCount: lines.length,
-              itemBuilder: (context, i) {
-                final line = lines[i];
-                final isTail = allLines.indexOf(line) >= resultLineCount;
+          child: ListView.builder(
+            controller: scrollController,
+            reverse: newestFirst,
+            padding: const EdgeInsets.all(12),
+            itemCount: lines.length,
+            itemBuilder: (context, i) {
+              final index = newestFirst ? lines.length - 1 - i : i;
+              final line = lines[index];
 
-                return _LogLineWidget(
-                  line: line,
-                  highlight: keyword.isNotEmpty ? keyword : null,
-                  isTail: isTail,
-                  scheme: scheme,
-                );
-              },
-            ),
+              return _LogLineWidget(
+                line: line,
+                highlight: keyword.isNotEmpty ? keyword : null,
+                isTail: !isSearchActive && line.lineNumber > lastLoadedLine,
+                scheme: scheme,
+              );
+            },
           ),
         ),
       ],
@@ -692,8 +730,8 @@ class _LogLineWidget extends StatelessWidget {
             ),
           // Line text
           Expanded(
-            child: Text.rich(
-              _buildTextSpan(line.text),
+            child: SelectableText.rich(
+              _buildTextSpan(readableLogLine(line.text)),
               style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 12,

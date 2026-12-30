@@ -36,6 +36,12 @@ abstract final class SqlRunner {
     dotAll: true,
   );
 
+  static final _allowedWrite = RegExp(
+    r'^\s*(INSERT|UPDATE|DELETE|REPLACE)\b',
+    caseSensitive: false,
+    dotAll: true,
+  );
+
   static final _unsafePragma = RegExp(
     r'^\s*PRAGMA\s+(?!table_info|index_list|index_info|foreign_key_list|'
     r'database_list|compile_options|journal_mode|encoding|user_version|'
@@ -44,7 +50,12 @@ abstract final class SqlRunner {
     dotAll: true,
   );
 
-  static SqlRunResult run(PosDb db, String input, {int limit = defaultLimit}) {
+  static SqlRunResult run(
+    PosDb db,
+    String input, {
+    int limit = defaultLimit,
+    bool allowWrite = false,
+  }) {
     final sql = _normalize(input);
     if (sql.isEmpty) {
       return SqlRunResult(sql: '', durationMs: 0, error: 'Enter a SQL statement.');
@@ -65,7 +76,8 @@ abstract final class SqlRunner {
 
     final statement = statements.single;
 
-    if (_writeStart.hasMatch(statement)) {
+    final isWrite = _writeStart.hasMatch(statement);
+    if (isWrite && !allowWrite) {
       return SqlRunResult(
         sql: statement,
         durationMs: 0,
@@ -73,20 +85,46 @@ abstract final class SqlRunner {
       );
     }
 
-    if (!_allowedStart.hasMatch(statement)) {
+    if (isWrite && allowWrite && !_allowedWrite.hasMatch(statement)) {
       return SqlRunResult(
         sql: statement,
         durationMs: 0,
-        error: 'Only read-only queries are allowed (SELECT, WITH, PRAGMA, EXPLAIN).',
+        error: 'Only INSERT, UPDATE, DELETE and REPLACE are allowed in edit mode.',
       );
     }
 
-    if (_unsafePragma.hasMatch(statement)) {
+    if (!isWrite && !_allowedStart.hasMatch(statement)) {
+      return SqlRunResult(
+        sql: statement,
+        durationMs: 0,
+        error: allowWrite
+            ? 'Only SELECT, WITH, PRAGMA, EXPLAIN, INSERT, UPDATE and DELETE are allowed.'
+            : 'Only read-only queries are allowed (SELECT, WITH, PRAGMA, EXPLAIN).',
+      );
+    }
+
+    if (!isWrite && _unsafePragma.hasMatch(statement)) {
       return SqlRunResult(
         sql: statement,
         durationMs: 0,
         error: 'This PRAGMA is blocked in read-only mode.',
       );
+    }
+
+    if (isWrite) {
+      final started = DateTime.now();
+      try {
+        final changed = db.executeWrite(statement);
+        final elapsed = DateTime.now().difference(started).inMilliseconds;
+        return SqlRunResult(
+          sql: statement,
+          durationMs: elapsed,
+          message: '$changed row${changed == 1 ? '' : 's'} changed (${elapsed}ms)',
+        );
+      } catch (e) {
+        final elapsed = DateTime.now().difference(started).inMilliseconds;
+        return SqlRunResult(sql: statement, durationMs: elapsed, error: e.toString());
+      }
     }
 
     final capped = _capLimit(statement, limit.clamp(1, maxLimit));

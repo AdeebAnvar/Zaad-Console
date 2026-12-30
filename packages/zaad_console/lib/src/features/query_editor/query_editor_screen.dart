@@ -7,6 +7,7 @@ import '../../core/platform_support.dart';
 import '../../core/sql/sql_runner.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
+import '../../shared/widgets/zaad_data_table.dart';
 import 'query_editor_cubit.dart';
 
 class _RunQueryIntent extends Intent {
@@ -53,19 +54,7 @@ class _QueryEditorViewState extends State<_QueryEditorView> {
   }
 
   void _run() {
-    final before = _cubit.state.history.length;
     _cubit.run(_input.text);
-    if (_cubit.state.history.length == before) return;
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) {
-        _scroll.animateTo(
-          _scroll.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
   }
 
   void _usePreset(String sql) {
@@ -74,12 +63,12 @@ class _QueryEditorViewState extends State<_QueryEditorView> {
     _cubit.setDraft(sql);
   }
 
-  void _clearHistory() => _cubit.clearHistory();
+  void _clearHistory() => _cubit.clearResult();
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<QueryEditorCubit>().state;
-    final history = state.history;
+    final result = state.result;
 
     return Shortcuts(
       shortcuts: {
@@ -111,7 +100,7 @@ class _QueryEditorViewState extends State<_QueryEditorView> {
                       PlatformSupport.sqlRunHint,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
                     ),
-                    if (history.isNotEmpty)
+                    if (result != null)
                       Align(
                         alignment: Alignment.centerRight,
                         child: TextButton.icon(
@@ -131,7 +120,7 @@ class _QueryEditorViewState extends State<_QueryEditorView> {
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Colors.grey.shade600),
                     ),
                     const Spacer(),
-                    if (history.isNotEmpty)
+                    if (result != null)
                       TextButton.icon(
                         onPressed: _clearHistory,
                         icon: const Icon(Icons.delete_outline, size: 18),
@@ -233,13 +222,14 @@ class _QueryEditorViewState extends State<_QueryEditorView> {
         ),
         const Divider(height: 1),
         Expanded(
-          child: history.isEmpty
-              ? const EmptyState(message: 'Run a query — results appear here.')
-              : ListView.builder(
+          child: result == null
+              ? const EmptyState(message: 'Run a query — the current result appears here.')
+              : ListView(
                   controller: _scroll,
                   padding: context.pagePadding,
-                  itemCount: history.length,
-                  itemBuilder: (context, i) => _OutputBlock(entry: history[i]),
+                  children: [
+                    _OutputBlock(sql: state.lastSql ?? state.draft, result: result),
+                  ],
                 ),
         ),
       ],
@@ -251,9 +241,10 @@ class _QueryEditorViewState extends State<_QueryEditorView> {
 }
 
 class _OutputBlock extends StatefulWidget {
-  const _OutputBlock({required this.entry});
+  const _OutputBlock({required this.sql, required this.result});
 
-  final SqlHistoryEntry entry;
+  final String sql;
+  final SqlRunResult result;
 
   @override
   State<_OutputBlock> createState() => _OutputBlockState();
@@ -272,8 +263,8 @@ class _OutputBlockState extends State<_OutputBlock> {
 
   @override
   Widget build(BuildContext context) {
-    final result = widget.entry.result;
-    final sql = widget.entry.sql;
+    final result = widget.result;
+    final sql = widget.sql;
     final scheme = Theme.of(context).colorScheme;
     final mono = const TextStyle(fontFamily: 'monospace', fontSize: 12);
     final sqlPreview = sql.length > 280 && !_showFullSql ? '${sql.substring(0, 280)}…' : sql;
@@ -339,24 +330,13 @@ class _OutputBlockState extends State<_OutputBlock> {
           else ...[
             Text(result.message ?? '', style: mono.copyWith(color: scheme.onSurfaceVariant)),
             const SizedBox(height: 4),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  border: Border.all(color: scheme.outlineVariant.withValues(alpha: 0.6)),
-                ),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      maxHeight: MediaQuery.sizeOf(context).height * 0.45,
-                    ),
-                    child: SingleChildScrollView(
-                      child: _ResultTable(columns: result.columns, rows: result.rows),
-                    ),
-                  ),
-                ),
-              ),
+            ZaadScrollableTable.fromMaps(
+              columns: result.columns,
+              rows: result.rows,
+              maxCellLength: 80,
+              nullLabel: 'NULL',
+              expand: false,
+              maxHeight: MediaQuery.sizeOf(context).height * 0.45,
             ),
           ],
         ],
@@ -407,43 +387,3 @@ class _CopyOutputMenu extends StatelessWidget {
   }
 }
 
-class _ResultTable extends StatelessWidget {
-  const _ResultTable({required this.columns, required this.rows});
-
-  final List<String> columns;
-  final List<Map<String, Object?>> rows;
-
-  static const _maxCell = 80;
-
-  @override
-  Widget build(BuildContext context) {
-    return DataTable(
-      headingRowColor: WidgetStateProperty.all(Theme.of(context).colorScheme.surfaceContainerHighest),
-      columnSpacing: 20,
-      columns: columns.map((c) => DataColumn(label: Text(c, style: const TextStyle(fontSize: 11)))).toList(),
-      rows: rows
-          .map(
-            (row) => DataRow(
-              cells: columns
-                  .map(
-                    (col) => DataCell(
-                      SelectableText(
-                        _cell(row[col]),
-                        style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
-                      ),
-                    ),
-                  )
-                  .toList(),
-            ),
-          )
-          .toList(),
-    );
-  }
-
-  static String _cell(Object? value) {
-    if (value == null) return 'NULL';
-    final text = value.toString();
-    if (text.length <= _maxCell) return text;
-    return '${text.substring(0, _maxCell)}…';
-  }
-}

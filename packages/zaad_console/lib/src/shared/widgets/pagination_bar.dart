@@ -36,7 +36,15 @@ class PaginationBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final compact = context.isCompact;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = context.isCompact || constraints.maxWidth < 620;
+        return _buildBar(context, compact);
+      },
+    );
+  }
+
+  Widget _buildBar(BuildContext context, bool compact) {
 
     final nav = Row(
       mainAxisSize: MainAxisSize.min,
