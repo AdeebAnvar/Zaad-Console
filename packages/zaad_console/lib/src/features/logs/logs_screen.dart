@@ -227,12 +227,13 @@ class _LogFileListState extends State<_LogFileList> {
                         fontSize: 13,
                       ),
                     ),
-                    subtitle: info != null
-                        ? Text(
-                            '${formatBytes(info.sizeBytes)} • ${_formatDate(info.lastModified)}',
-                            style: const TextStyle(fontSize: 11),
-                          )
-                        : null,
+                    subtitle: Text(
+                      [
+                        log.definition,
+                        if (info != null) '${formatBytes(info.sizeBytes)} • ${_formatDate(info.lastModified)}',
+                      ].join('\n'),
+                      style: const TextStyle(fontSize: 11),
+                    ),
                     selected: isSelected,
                     onTap: () => widget.onSelect(log),
                   ),
@@ -330,10 +331,20 @@ class _LogDetailPanel extends StatelessWidget {
                   Icon(Icons.text_snippet_outlined, size: 20, color: scheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      log.label,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                      overflow: TextOverflow.ellipsis,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          log.label,
+                          style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        Text(
+                          log.definition,
+                          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ],
                     ),
                   ),
                   if (result != null)
@@ -731,7 +742,7 @@ class _LogLineWidget extends StatelessWidget {
           // Line text
           Expanded(
             child: SelectableText.rich(
-              _buildTextSpan(readableLogLine(line.text)),
+              _buildTextSpan(displayLogLine(line)),
               style: TextStyle(
                 fontFamily: 'monospace',
                 fontSize: 12,

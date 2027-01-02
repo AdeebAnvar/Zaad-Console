@@ -17,11 +17,13 @@ class ZaadLogFile {
   const ZaadLogFile({
     required this.path,
     required this.label,
+    required this.definition,
     this.group = ZaadLogGroup.other,
   });
 
   final String path;
   final String label;
+  final String definition;
   final ZaadLogGroup group;
 }
 
@@ -118,26 +120,26 @@ abstract final class FolderResolver {
 
     final candidates = <(String, String, ZaadLogGroup)>[
       (p.join(root, 'local', 'app.log'), 'Frontend app log', ZaadLogGroup.frontend),
-      (p.join(root, 'local', 'flutter_app.log'), 'flutter_app.log', ZaadLogGroup.frontend),
+      (p.join(root, 'local', 'flutter_app.log'), 'Flutter app log', ZaadLogGroup.frontend),
       (p.join(root, 'local', 'notifications_diag.log'), 'Notifications', ZaadLogGroup.frontend),
       (p.join(root, 'local', 'push_sync.log'), 'Cloud push', ZaadLogGroup.push),
       (p.join(root, 'local', 'push_sync.1.log'), 'Cloud push (previous)', ZaadLogGroup.push),
       (p.join(root, 'local', 'pull_sync.log'), 'Cloud pull', ZaadLogGroup.pull),
       (p.join(root, 'local', 'pull_sync.1.log'), 'Cloud pull (previous)', ZaadLogGroup.pull),
       (p.join(root, 'local', 'lan_sync_diag.log'), 'LAN pull / sync', ZaadLogGroup.pull),
-      (p.join(root, 'local', 'day_closing_reconcile.log'), 'day_closing_reconcile.log', ZaadLogGroup.other),
-      (p.join(root, 'local', 'stock_save_timing.log'), 'stock_save_timing.log', ZaadLogGroup.other),
+      (p.join(root, 'local', 'day_closing_reconcile.log'), 'Day closing reconcile', ZaadLogGroup.other),
+      (p.join(root, 'local', 'stock_save_timing.log'), 'Stock save timing', ZaadLogGroup.other),
       (p.join(root, 'app.log'), 'Frontend app log', ZaadLogGroup.frontend),
-      (p.join(root, 'logs', 'hub-node.log'), 'hub-node.log', ZaadLogGroup.hub),
-      (p.join(root, 'server', 'logs', 'hub-node.log'), 'hub-node.log (server)', ZaadLogGroup.hub),
-      (p.join(root, 'server', 'data', 'hub-diag.log'), 'hub-diag.log', ZaadLogGroup.hub),
+      (p.join(root, 'logs', 'hub-node.log'), 'Hub node', ZaadLogGroup.hub),
+      (p.join(root, 'server', 'logs', 'hub-node.log'), 'Hub node (server)', ZaadLogGroup.hub),
+      (p.join(root, 'server', 'data', 'hub-diag.log'), 'Hub diagnostics', ZaadLogGroup.hub),
     ];
 
     if (posInstallDir != null) {
       candidates.addAll([
-        (p.join(posInstallDir, 'logs', 'hub-node.log'), 'hub-node.log (POS)', ZaadLogGroup.hub),
-        (p.join(posInstallDir, 'server', 'data', 'hub-diag.log'), 'hub-diag.log (POS)', ZaadLogGroup.hub),
-        (p.join(posInstallDir, 'server', 'logs', 'hub-node.log'), 'hub-node.log (server)', ZaadLogGroup.hub),
+        (p.join(posInstallDir, 'logs', 'hub-node.log'), 'Hub node (POS)', ZaadLogGroup.hub),
+        (p.join(posInstallDir, 'server', 'data', 'hub-diag.log'), 'Hub diagnostics (POS)', ZaadLogGroup.hub),
+        (p.join(posInstallDir, 'server', 'logs', 'hub-node.log'), 'Hub node (server)', ZaadLogGroup.hub),
       ]);
     }
 
@@ -178,7 +180,8 @@ abstract final class FolderResolver {
         if (seen.add(normalized)) {
           results.add(ZaadLogFile(
             path: normalized,
-            label: p.basename(normalized),
+            label: _labelFor(normalized),
+            definition: _definitionFor(normalized),
             group: _groupFor(normalized),
           ));
         }
@@ -198,7 +201,12 @@ abstract final class FolderResolver {
     if (!File(filePath).existsSync()) return;
     final normalized = p.normalize(filePath);
     if (seen.add(normalized)) {
-      results.add(ZaadLogFile(path: normalized, label: label, group: group));
+      results.add(ZaadLogFile(
+        path: normalized,
+        label: label,
+        definition: _definitionFor(normalized),
+        group: group,
+      ));
     }
   }
 
@@ -221,6 +229,59 @@ abstract final class FolderResolver {
     final name = p.basename(path).toLowerCase();
     if (name.endsWith('.log')) return true;
     return RegExp(r'\.log\.\d+$').hasMatch(name);
+  }
+
+  /// Human-readable definition of a log file, shown in the Logs list.
+  static String _definitionFor(String path) {
+    final name = p.basename(path).toLowerCase();
+    if (name.contains('app.log') || name.contains('flutter_app')) {
+      return 'Frontend POS app events, startup, and runtime exceptions';
+    }
+    if (name.contains('notifications')) {
+      return 'Notification channel, login, and websocket activity';
+    }
+    if (name.contains('push_sync')) {
+      return 'Cloud push of local records to the tenant server';
+    }
+    if (name.contains('pull_sync')) {
+      return 'Cloud pull of catalog and settings from the tenant server';
+    }
+    if (name.contains('lan_sync')) {
+      return 'LAN pull and sync between MAIN and SUB devices';
+    }
+    if (name.contains('hub-node') || name.contains('hub_node')) {
+      return 'MAIN hub Node process, HTTP, websocket, and crashes';
+    }
+    if (name.contains('hub-diag') || name.contains('hub_diag')) {
+      return 'MAIN hub connection, identify, snapshot, and replay diagnostics';
+    }
+    if (name.contains('day_closing')) {
+      return 'Day-closing reconciliation results';
+    }
+    if (name.contains('stock_save')) {
+      return 'Stock save timing diagnostics';
+    }
+    if (name.contains('recovery')) {
+      return 'Backup and recovery activity';
+    }
+    return 'Diagnostic log file';
+  }
+
+  static String _labelFor(String path) {
+    final name = p.basename(path);
+    final lower = name.toLowerCase();
+    if (lower.startsWith('app.log')) return 'Frontend app log';
+    if (lower.startsWith('flutter_app')) return 'Flutter app log';
+    if (lower.startsWith('notifications')) return 'Notifications';
+    if (lower.startsWith('push_sync')) return 'Cloud push';
+    if (lower.startsWith('pull_sync')) return 'Cloud pull';
+    if (lower.startsWith('lan_sync')) return 'LAN pull / sync';
+    if (lower.startsWith('day_closing')) return 'Day closing reconcile';
+    if (lower.startsWith('stock_save')) return 'Stock save timing';
+    if (lower.contains('hub-node') || lower.contains('hub_node')) return 'Hub node';
+    if (lower.contains('hub-diag') || lower.contains('hub_diag')) return 'Hub diagnostics';
+    if (lower.contains('recovery')) return 'Backup recovery';
+    return name;
   }
 
   static ZaadLogGroup _groupFor(String path) {

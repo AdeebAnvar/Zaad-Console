@@ -24,6 +24,13 @@ void main() {
       CREATE TABLE categories (id INTEGER PRIMARY KEY, name TEXT);
     ''');
     db.dispose();
+    File(p.join(tempDir.path, 'local', 'pull_sync.log')).writeAsStringSync(
+      '{"at":"2026-12-30T17:43:31.284540","event":"pull_start","force_full":false}\n',
+    );
+    File(p.join(tempDir.path, 'local', 'app.log')).writeAsStringSync(
+      '2026-12-30T17:42:43.908081 POS started\n'
+      '2026-12-30T17:42:57.942862 [lan_hub_health] fetch failed: ClientException with SocketException: The remote computer refused the network connection, errno = 1225\n',
+    );
   });
 
   tearDown(() {
@@ -99,6 +106,33 @@ void main() {
     expect(find.text('INV-001'), findsOneWidget);
   });
 
+  testWidgets('Logs show definitions, line numbers, and exact exceptions', (tester) async {
+    await pumpConsole(tester);
+
+    await tester.tap(find.byIcon(Icons.description_outlined));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cloud pull'), findsOneWidget);
+    expect(find.textContaining('Cloud pull of catalog and settings from the tenant server'), findsOneWidget);
+    expect(find.text('Frontend app log'), findsOneWidget);
+    expect(find.textContaining('Frontend POS app events, startup, and runtime exceptions'), findsOneWidget);
+
+    await tester.tap(find.text('Cloud pull'));
+    await _pumpUntilFound(tester, find.textContaining('Cloud pull started', findRichText: true));
+    expect(find.text('1'), findsWidgets);
+
+    await tester.tap(find.text('Frontend app log'));
+    await _pumpUntilFound(
+      tester,
+      find.textContaining(
+        'ClientException with SocketException: The remote computer refused the network connection, errno = 1225',
+        findRichText: true,
+      ),
+    );
+    expect(find.text('2'), findsWidgets);
+    expect(find.textContaining('POS application started', findRichText: true), findsOneWidget);
+  });
+
   testWidgets('embedded mode hides file pickers', (tester) async {
     await pumpConsole(tester);
 
@@ -107,4 +141,14 @@ void main() {
     expect(find.text('Open pos.sqlite'), findsNothing);
     expect(find.text('Resolved paths'), findsOneWidget);
   });
+}
+
+Future<void> _pumpUntilFound(WidgetTester tester, Finder finder) async {
+  final end = DateTime.now().add(const Duration(seconds: 5));
+  while (DateTime.now().isBefore(end)) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
+    await tester.pump();
+    if (finder.evaluate().isNotEmpty) return;
+  }
+  fail('Timed out waiting for $finder');
 }

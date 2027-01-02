@@ -77,6 +77,30 @@ abstract final class LogLevelParser {
     RegExp(r'timeout', caseSensitive: false),
   ];
 
+  /// POS `app.log` is plain text (`timestamp [tag] message`), not JSON.
+  /// These signatures catch the failures that never contain the word ERROR.
+  static final _posErrorPatterns = [
+    RegExp(r'Exception\b'),
+    RegExp(r'\bfailed\b', caseSensitive: false),
+    RegExp(r'\btimeout\b', caseSensitive: false),
+    RegExp(r'timed out', caseSensitive: false),
+    RegExp(r'\bcorrupt\b', caseSensitive: false),
+    RegExp(r'\brefused\b', caseSensitive: false),
+    RegExp(r'\bunreachable\b', caseSensitive: false),
+    RegExp(r'reverb drop', caseSensitive: false),
+    RegExp(r'FlutterError'),
+    RegExp(r'HTTP status code:\s*[45]\d\d', caseSensitive: false),
+    RegExp(r'\bstatus code:\s*[45]\d\d', caseSensitive: false),
+    RegExp(r'\b502\b'),
+    RegExp(r'OS Error', caseSensitive: false),
+  ];
+
+  static final _posWarnPatterns = [
+    RegExp(r'\bretry\b', caseSensitive: false),
+    RegExp(r'\bskipped?\b', caseSensitive: false),
+    RegExp(r'\bdropped\b', caseSensitive: false),
+  ];
+
   /// Structured JSON level field patterns (for app.log).
   static final _jsonLevelRegex = RegExp(r'"level"\s*:\s*"([^"]+)"');
 
@@ -112,7 +136,20 @@ abstract final class LogLevelParser {
       }
     }
 
-    return parseGeneric(trimmed);
+    return parsePosAppLog(trimmed);
+  }
+
+  /// Parse a plain-text POS frontend line, then fall back to generic keywords.
+  static LogLevel parsePosAppLog(String line) {
+    if (line.trim().isEmpty) return LogLevel.unknown;
+
+    for (final pattern in _posErrorPatterns) {
+      if (pattern.hasMatch(line)) return LogLevel.error;
+    }
+    for (final pattern in _posWarnPatterns) {
+      if (pattern.hasMatch(line)) return LogLevel.warn;
+    }
+    return parseGeneric(line);
   }
 
   /// Parse a line from hub-node.log using pattern-based error detection.
@@ -137,6 +174,13 @@ abstract final class LogLevelParser {
 
     for (final (pattern, level) in _genericLevelPatterns) {
       if (pattern.hasMatch(line)) return level;
+    }
+
+    for (final pattern in _posErrorPatterns) {
+      if (pattern.hasMatch(line)) return LogLevel.error;
+    }
+    for (final pattern in _posWarnPatterns) {
+      if (pattern.hasMatch(line)) return LogLevel.warn;
     }
 
     return LogLevel.info;

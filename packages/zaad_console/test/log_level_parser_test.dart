@@ -44,6 +44,39 @@ void main() {
       expect(LogLevelParser.parseStructured(line), LogLevel.error);
     });
 
+    test('plain-text POS failures are errors even without the word ERROR', () {
+      expect(
+        LogLevelParser.parseStructured(
+          '2027-01-01T21:48:39.684756 [Notifications] reverb drop ["reason":"connect failed: SocketException: Failed host lookup: \'restaurant-dev.zaad2.com\' (OS Error: No such host is known, errno = 11001)","retry_in_ms":60000]',
+        ),
+        LogLevel.error,
+      );
+      expect(
+        LogLevelParser.parseStructured(
+          '2027-01-01T18:56:07.433850 · [lan_hub_health] fetch failed: ClientException',
+        ),
+        LogLevel.error,
+      );
+      expect(
+        LogLevelParser.parseStructured(
+          '[BackupService] order count dropped (10 vs best 3798) — possible corrupt live DB',
+        ),
+        LogLevel.error,
+      );
+      expect(
+        LogLevelParser.parseStructured('hub health tick timed out after 8s'),
+        LogLevel.error,
+      );
+      expect(
+        LogLevelParser.parseStructured('Reverb handshake returned 502'),
+        LogLevel.error,
+      );
+      expect(
+        LogLevelParser.parseStructured('2026-12-30T17:42:43.908081 POS started'),
+        LogLevel.info,
+      );
+    });
+
     test('empty line returns unknown', () {
       expect(LogLevelParser.parseStructured(''), LogLevel.unknown);
       expect(LogLevelParser.parseStructured('   '), LogLevel.unknown);
